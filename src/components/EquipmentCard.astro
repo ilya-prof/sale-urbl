@@ -13,7 +13,7 @@ interface Props {
   item: CollectionEntry<"equipment">;
   /** Первые карточки каталога грузим сразу (первый экран). */
   eager?: boolean;
-  /** Скрыта до нажатия «Показать ещё» (SSR-состояние страницы). */
+  /** Скрыта до подгрузки при скролле (SSR-состояние страницы, карточки все в HTML — важно для SEO). */
   hidden?: boolean;
 }
 
@@ -43,8 +43,9 @@ const searchIndex = `${title} ${location}`.toLowerCase();
     />
   </div>
 
-  <div class="flex flex-1 flex-col p-4">
-    <div class="flex items-center justify-between gap-2">
+  <div class="flex flex-1 flex-col p-3 sm:p-4">
+    <!-- Бейдж категории и город — только с планшета, на телефоне лишние -->
+    <div class="hidden items-center justify-between gap-2 sm:flex">
       <span
         class="rounded bg-accent/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-accent-dark"
       >
@@ -72,16 +73,16 @@ const searchIndex = `${title} ${location}`.toLowerCase();
       {title}
     </h3>
 
-    <p class="mt-1.5 text-sm text-slate-500">
+    <p class="mt-1.5 hidden text-sm text-slate-500 sm:block">
       {year} г.{mileage !== null && ` · ${formatMileage(mileage)}`}
     </p>
 
     <div
       class="mt-auto flex items-end justify-between gap-2 border-t border-slate-100 pt-3"
     >
-      <p class="text-lg font-bold text-slate-900">{formatPrice(price)}</p>
+      <p class="text-base font-bold text-slate-900 sm:text-lg">{formatPrice(price)}</p>
       <span
-        class="text-sm font-medium text-accent-dark opacity-0 transition group-hover:opacity-100"
+        class="hidden text-sm font-medium text-accent-dark opacity-0 transition group-hover:opacity-100 sm:inline"
       >
         Подробнее →
       </span>

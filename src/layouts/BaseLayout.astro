@@ -62,11 +62,25 @@ const canonical = Astro.site
               >Контакты</a
             >
           </nav>
+          <!-- Телефон: на мобильных — круглая кнопка с иконкой (номер не влезает), на десктопе — иконка + номер -->
           <a
             href={CONTACTS.phoneHref}
-            class="rounded-lg border border-slate-700 px-3 py-1.5 text-lg font-medium transition hover:border-accent hover:text-accent"
+            aria-label={`Позвонить: ${CONTACTS.phone}`}
+            class="flex items-center gap-2 rounded-full border border-slate-700 p-2.5 transition hover:border-accent hover:text-accent md:rounded-lg md:px-3 md:py-1.5 md:text-lg md:font-medium"
           >
-            {CONTACTS.phone}
+            <svg
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              class="size-5 shrink-0"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                d="M2 3a1 1 0 0 1 1-1h2.153a1 1 0 0 1 .986.836l.74 3.703a1 1 0 0 1-.54 1.119l-1.548.773a11.037 11.037 0 0 0 6.105 6.105l.774-1.548a1 1 0 0 1 1.119-.54l3.703.74a1 1 0 0 1 .836.986V17a1 1 0 0 1-1 1h-2C7.82 18 2 12.18 2 5V3Z"
+                clip-rule="evenodd"
+              />
+            </svg>
+            <span class="hidden md:inline">{CONTACTS.phone}</span>
           </a>
         </div>
       </div>

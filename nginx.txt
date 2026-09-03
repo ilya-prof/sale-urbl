@@ -1,0 +1,40 @@
+server {
+    server_name sale-urbl.ru;
+    root /var/www/sale-urbl.ru;
+    index index.html;
+
+    # Включаем базовое сжатие для скорости
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # Простое кэширование для папки _astro (без жесткой блокировки обновлений)
+    location ~* ^/_astro/ {
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+    }
+
+    listen 443 ssl;
+    ssl_certificate /etc/letsencrypt/live/sale-urbl.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sale-urbl.ru/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    if ($host = sale-urbl.ru) {
+        return 301 https://$host$request_uri;
+    }
+
+    listen 80;
+    server_name sale-urbl.ru;
+    return 404;
+}

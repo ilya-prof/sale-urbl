@@ -6,9 +6,10 @@ import { ASSET_TYPES } from '../content.config';
 import { CONTACTS } from '../data/contacts';
 import { pluralRu } from '../utils/format';
 
-
+// Astro возвращает записи коллекции отсортированными по id (слагу),
+// поэтому восстанавливаем исходный порядок из data.json через order.
 const items = (await getCollection('equipment')).sort(
-  (a, b) => b.data.year - a.data.year || a.data.title.localeCompare(b.data.title, 'ru'),
+  (a, b) => a.data.order - b.data.order,
 );
 
 const countByType = (t: string) => items.filter((i) => i.data.type === t).length;
@@ -31,19 +32,32 @@ const totalLabel = `${items.length} ${pluralRu(items.length, 'позиция', '
 
   <!-- Фильтры + поиск (липнут под шапкой) -->
   <section class="sticky top-24 z-30 border-b border-slate-200 bg-slate-50/95 backdrop-blur" aria-label="Фильтры каталога">
-    <div class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Категория техники">
-        <button type="button" class="filter-btn" data-filter-type="all" aria-pressed="true">
-          Все <span class="text-xs opacity-60">{items.length}</span>
-        </button>
-        {ASSET_TYPES.map((type) => (
-          <button type="button" class="filter-btn" data-filter-type={type} aria-pressed="false">
-            {type} <span class="text-xs opacity-60">{countByType(type)}</span>
-          </button>
-        ))}
-      </div>
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-3 lg:px-8">
+      <!-- Телефон: категории спрятаны за кнопкой «Фильтр»; десктоп: ряд виден всегда -->
+      <button
+        id="filter-toggle"
+        type="button"
+        class="filter-btn order-1 shrink-0 lg:hidden"
+        aria-expanded="false"
+        aria-controls="filter-group"
+      >
+        Фильтр: <span id="filter-current" class="text-xs opacity-70">Все</span>
+        <svg
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          class="size-4 shrink-0 transition-transform"
+          aria-hidden="true"
+        >
+          <path
+            fill-rule="evenodd"
+            clip-rule="evenodd"
+            d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+          />
+        </svg>
+      </button>
 
-      <div class="relative w-full lg:w-72">
+      <!-- Поиск: на телефоне в одной строке с кнопкой «Фильтр», на десктопе справа -->
+      <div class="relative order-2 min-w-0 flex-1 lg:order-3 lg:ml-auto lg:w-72 lg:flex-none">
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -64,6 +78,24 @@ const totalLabel = `${items.length} ${pluralRu(items.length, 'позиция', '
           class="w-full rounded-full border border-slate-300 bg-white py-2 pl-9 pr-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
         />
       </div>
+
+      <!-- Категории: на телефоне — одна прокручиваемая строка (по кнопке «Фильтр»), на десктопе — переносами, как раньше -->
+      <div
+        id="filter-group"
+        class="order-3 flex basis-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 lg:order-1 lg:basis-auto lg:flex-wrap lg:overflow-visible lg:pb-0"
+        data-open="false"
+        role="group"
+        aria-label="Категория техники"
+      >
+        <button type="button" class="filter-btn shrink-0 whitespace-nowrap" data-filter-type="all" aria-pressed="true">
+          Все <span class="text-xs opacity-60">{items.length}</span>
+        </button>
+        {ASSET_TYPES.map((type) => (
+          <button type="button" class="filter-btn shrink-0 whitespace-nowrap" data-filter-type={type} aria-pressed="false">
+            {type} <span class="text-xs opacity-60">{countByType(type)}</span>
+          </button>
+        ))}
+      </div>
     </div>
     <p id="catalog-count" class="mx-auto max-w-7xl px-4 pb-2 text-xs text-slate-500 sm:px-6 lg:px-8" role="status" aria-live="polite"></p>
   </section>
@@ -82,34 +114,39 @@ const totalLabel = `${items.length} ${pluralRu(items.length, 'позиция', '
       <p class="mt-1 text-sm text-slate-500">Попробуйте изменить запрос или выбрать другую категорию.</p>
     </div>
 
-    <!-- Показать ещё -->
-    <div id="catalog-more-wrap" class="mt-10 text-center" hidden={items.length <= 20}>
-      <button
-        id="catalog-more"
-        type="button"
-        class="rounded-full bg-slate-900 px-8 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        Показать ещё <span id="catalog-more-count" class="opacity-70"></span>
-      </button>
-    </div>
+    <!-- Сентинел: попадает в зону видимости → подгружается следующая порция карточек -->
+    <div id="catalog-sentinel" class="h-12" aria-hidden="true" hidden={items.length <= 20}></div>
   </section>
 
   <script>
-    const PAGE_SIZE = 20; // = PAGE_SIZE из frontmatter
+    const BATCH = 20; // размер порции ленивой подгрузки (= hidden у первых карточек)
 
     const grid = document.getElementById('catalog-grid');
     const cards = Array.from(grid.querySelectorAll('[data-card]'));
     const filterButtons = Array.from(document.querySelectorAll('[data-filter-type]'));
     const searchInput = document.getElementById('catalog-search');
     const countOutput = document.getElementById('catalog-count');
-    const moreWrap = document.getElementById('catalog-more-wrap');
-    const moreButton = document.getElementById('catalog-more');
-    const moreCount = document.getElementById('catalog-more-count');
+    const sentinel = document.getElementById('catalog-sentinel');
     const emptyState = document.getElementById('catalog-empty');
+    const filterToggle = document.getElementById('filter-toggle');
+    const filterGroup = document.getElementById('filter-group');
+    const filterCurrent = document.getElementById('filter-current');
+    const filterIcon = filterToggle.querySelector('svg');
+
+    /** Открыть/закрыть панель категорий на телефоне. */
+    function setFilterOpen(open) {
+      filterGroup.dataset.open = String(open);
+      filterToggle.setAttribute('aria-expanded', String(open));
+      filterIcon.classList.toggle('rotate-180', open);
+    }
+
+    filterToggle.addEventListener('click', () => {
+      setFilterOpen(filterGroup.dataset.open !== 'true');
+    });
 
     let activeType = 'all';
     let query = '';
-    let shown = PAGE_SIZE; // сколько карточек текущего набора показано
+    let shown = BATCH; // сколько карточек текущего набора показано
 
     function matches(card) {
       const byType = activeType === 'all' || card.dataset.type === activeType;
@@ -130,15 +167,16 @@ const totalLabel = `${items.length} ${pluralRu(items.length, 'позиция', '
       countOutput.textContent = `Показано ${Math.min(total, shown)} из ${total}`;
       emptyState.classList.toggle('hidden', total !== 0);
       const rest = Math.max(0, total - shown);
-      moreWrap.classList.toggle('hidden', rest === 0);
-      moreCount.textContent = rest > 0 ? `(${Math.min(rest, PAGE_SIZE)} из ${rest})` : '';
+      sentinel.hidden = rest === 0;
     }
 
     filterButtons.forEach((button) => {
       button.addEventListener('click', () => {
         activeType = button.dataset.filterType;
-        shown = PAGE_SIZE;
+        shown = BATCH;
         filterButtons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+        filterCurrent.textContent = activeType === 'all' ? 'Все' : activeType;
+        setFilterOpen(false); // на телефоне сворачиваем панель после выбора
         render();
       });
     });
@@ -148,16 +186,31 @@ const totalLabel = `${items.length} ${pluralRu(items.length, 'позиция', '
       clearTimeout(debounce);
       debounce = setTimeout(() => {
         query = searchInput.value.trim().toLowerCase();
-        shown = PAGE_SIZE;
+        shown = BATCH;
         render();
       }, 150);
     });
 
-    moreButton.addEventListener('click', () => {
-      shown += PAGE_SIZE;
+    // Ленивая подгрузка: когда сентинел приближается к видимой области
+    // (с запасом 400px), открываем следующую порцию карточек.
+    function loadMore() {
+      shown += BATCH;
       render();
-      moreButton.blur();
-    });
+      // Если сентинел всё ещё в поле зрения (большой экран / быстрый скролл),
+      // дозагружаем следующую порцию в следующем кадре.
+      requestAnimationFrame(() => {
+        if (!sentinel.hidden && sentinel.getBoundingClientRect().top < window.innerHeight + 400) {
+          loadMore();
+        }
+      });
+    }
+
+    new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) loadMore();
+      },
+      { rootMargin: '400px 0px' },
+    ).observe(sentinel);
 
     render();
   </script>

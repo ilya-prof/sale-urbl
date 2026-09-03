@@ -62,7 +62,9 @@ export function jsonArray(
           }
           seen.add(id);
 
-          const parsed = await parseData({ id, data });
+          // order — порядковый номер в исходном JSON; хранится в данных,
+          // чтобы каталог можно было отсортировать в исходном порядке.
+          const parsed = await parseData({ id, data: { ...data, order: index } });
           store.set({ id, data: parsed, filePath: fileName });
         }
 
