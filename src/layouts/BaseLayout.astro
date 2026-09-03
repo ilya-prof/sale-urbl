@@ -1,0 +1,164 @@
+---
+import "../styles/global.css";
+import { CONTACTS } from "../data/contacts";
+import Logo from "../logo.svg";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Абсолютный URL картинки для Open Graph (страница товара). */
+  ogImage?: string;
+  ogType?: string;
+}
+
+const {
+  title,
+  description = CONTACTS.tagline,
+  ogImage,
+  ogType = "website",
+} = Astro.props;
+
+const canonical = Astro.site
+  ? new URL(Astro.url.pathname, Astro.site).href
+  : undefined;
+---
+
+<!doctype html>
+<html lang="ru" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={CONTACTS.company} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <slot name="structured-data" />
+  </head>
+
+  <body class="flex min-h-full flex-col">
+    <!-- Шапка -->
+    <header
+      class="sticky top-0 z-50 border-b border-slate-800 bg-slate-900 text-white"
+    >
+      <div
+        class="mx-auto flex h-24 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
+      >
+        <a href="/" class="flex items-center gap-2.5 font-semibold">
+          <Logo height={64} />
+        </a>
+        <div class="flex items-right gap-4 justify-between">
+          <nav
+            class="hidden items-center text-lg gap-6 text-slate-300 md:flex"
+            aria-label="Основная навигация"
+          >
+            <a href="/" class="transition hover:text-white">Каталог</a>
+            <a href="/#contacts-footer" class="transition hover:text-white"
+              >Контакты</a
+            >
+          </nav>
+          <a
+            href={CONTACTS.phoneHref}
+            class="rounded-lg border border-slate-700 px-3 py-1.5 text-lg font-medium transition hover:border-accent hover:text-accent"
+          >
+            {CONTACTS.phone}
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Контент страницы (нижний отступ задаёт сама страница: у товара свой sticky-бар) -->
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <!-- Подвал -->
+    <footer id="contacts-footer" class="bg-slate-900 text-slate-300">
+      <div
+        class="mx-auto grid max-w-7xl gap-10 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8"
+      >
+        <div class="mx-auto flex-auto text-center">
+          <Logo height={48} />
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">
+            {CONTACTS.tagline}
+          </p>
+        </div>
+
+        <div class="text-sm">
+          <p class="font-semibold uppercase tracking-wider text-slate-500">
+            Контакты
+          </p>
+          <ul class="mt-3 space-y-2">
+            <li>
+              <a href={CONTACTS.phoneHref} class="transition hover:text-accent"
+                >{CONTACTS.phone}</a
+              >
+            </li>
+            <li>
+              <a
+                href={`mailto:${CONTACTS.email}`}
+                class="transition hover:text-accent">{CONTACTS.email}</a
+              >
+            </li>
+            <li>{CONTACTS.address}</li>
+            <li>г. Пенза, ул. Московская, д. 27, оф. 411</li>
+          </ul>
+        </div>
+
+        <div class="text-sm">
+          <p class="font-semibold uppercase tracking-wider text-slate-500">
+            Мессенджеры
+          </p>
+          <ul class="mt-3 space-y-2">
+            <li>
+              <a
+                href={CONTACTS.whatsapp}
+                class="transition hover:text-accent"
+                rel="noopener">WhatsApp</a
+              >
+            </li>
+            <li>
+              <a
+                href={CONTACTS.telegram}
+                class="transition hover:text-accent"
+                rel="noopener">Telegram</a
+              >
+            </li>
+            <li>
+              <a
+                href={CONTACTS.max}
+                class="transition hover:text-accent"
+                rel="noopener">MAX</a
+              >
+            </li>
+          </ul>
+        </div>
+
+        <div class="text-sm">
+          <p class="font-semibold uppercase tracking-wider text-slate-500">
+            Каталог
+          </p>
+          <ul class="mt-3 space-y-2">
+            <li>
+              <a href="/" class="transition hover:text-accent">Всё имущество</a>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-800">
+        <p
+          class="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 sm:px-6 lg:px-8"
+        >
+          © {new Date().getFullYear()}
+          {CONTACTS.company}. Информация на сайте не является публичной офертой.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

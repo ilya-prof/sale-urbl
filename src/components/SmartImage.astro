@@ -1,0 +1,56 @@
+---
+/**
+ * Картинка по пути из JSON («/images/trucks/x.jpg»).
+ *
+ * Если файл найден в src/assets/images/ — прогоняем через оптимизатор
+ * Astro (astro:assets): WebP, адаптивный srcset, lazy-loading, точные
+ * размеры.
+ * Если не найден (фото лежит в public/images/ или добавлено на сервер
+ * после сборки) — обычный <img> по этому же пути с loading="lazy".
+ */
+import { Image } from 'astro:assets';
+import { resolveImage } from '../utils/images';
+
+interface Props {
+  src: string;
+  alt: string;
+  class?: string;
+  /** Ширины для генерации srcset. */
+  widths?: number[];
+  sizes?: string;
+  /** true — грузить сразу (первый экран). */
+  eager?: boolean;
+  [key: string]: unknown;
+}
+
+const {
+  src,
+  alt,
+  class: className,
+  widths,
+  sizes,
+  eager = false,
+  ...rest
+} = Astro.props;
+
+const resolved = resolveImage(src);
+const loading = eager ? 'eager' : 'lazy';
+---
+
+{
+  resolved ? (
+    <Image
+      src={resolved}
+      alt={alt}
+      class={className}
+      loading={loading}
+      decoding="async"
+      format="webp"
+      widths={widths}
+      sizes={sizes}
+      {...rest}
+    />
+  ) : (
+    <img src={src} alt={alt} class={className} loading={loading} decoding="async" {...rest} />
+  )
+}

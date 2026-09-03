@@ -1,0 +1,515 @@
+---
+import { getCollection } from "astro:content";
+import type { CollectionEntry } from "astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SmartImage from "../components/SmartImage.astro";
+import { CONTACTS } from "../data/contacts";
+import {
+  excerpt,
+  formatMileage,
+  formatPrice,
+  parsePriceNumber,
+} from "../utils/format";
+
+export async function getStaticPaths() {
+  const items = await getCollection("equipment");
+  return items.map((item) => ({
+    params: { slug: item.id },
+    props: { item },
+  }));
+}
+
+interface Props {
+  item: CollectionEntry<"equipment">;
+}
+
+const { item } = Astro.props;
+const { title, type, year, mileage, location, images, description, price } =
+  item.data;
+
+const pageTitle = `${title} ${year} — ${location} | ${CONTACTS.company}`;
+const pageDescription = excerpt(description, 160);
+
+const site = Astro.site ?? new URL("https://example.com");
+const canonicalUrl = new URL(`/${item.id}/`, site).href;
+const absoluteImages = images.map((path) => new URL(path, site).href);
+const priceNumber = parsePriceNumber(price);
+
+/** Schema.org Product — генерируется автоматически из полей JSON. */
+const productSchema = {
+  "@context": "https://schema.org",
+  "@type": "Product",
+  name: `${title} ${year}`,
+  sku: item.id,
+  description: pageDescription,
+  category: type,
+  image: absoluteImages,
+  productionDate: String(year),
+  ...(priceNumber !== null && {
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl,
+      price: priceNumber,
+      priceCurrency: "RUB",
+      availability: "https://schema.org/InStock",
+    },
+  }),
+};
+
+/** Таблица характеристик (вкладка «Характеристики»). */
+const specs = [
+  { label: "Категория", value: type },
+  { label: "Год выпуска", value: String(year) },
+  ...(mileage !== undefined
+    ? [{ label: "Пробег", value: formatMileage(mileage) }]
+    : []),
+  { label: "Место нахождения", value: location },
+  { label: "Цена", value: formatPrice(price) },
+];
+
+const waText = encodeURIComponent(
+  `Здравствуйте! Интересует позиция «${title}» (${year} г.).`,
+);
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  ogImage={absoluteImages[0]}
+  ogType="product"
+>
+  <script
+    slot="structured-data"
+    type="application/ld+json"
+    set:html={JSON.stringify(productSchema)}
+  />
+
+  <article class="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:pb-12">
+    <!-- Хлебные крошки -->
+    <nav aria-label="Хлебные крошки">
+      <ol class="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+        <li>
+          <a href="/" class="transition hover:text-accent-dark">Каталог</a>
+        </li>
+        <li aria-hidden="true" class="text-slate-300">/</li>
+        <li>{type}</li>
+        <li aria-hidden="true" class="text-slate-300">/</li>
+        <li aria-current="page" class="font-medium text-slate-700">{title}</li>
+      </ol>
+    </nav>
+
+    <div class="mt-6 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
+      <!-- Галерея -->
+      <section aria-label="Фотографии">
+        <div
+          id="gallery-main"
+          class="group relative cursor-zoom-in overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+        >
+          {
+            images.map((image, i) => {
+              const imgClass = `aspect-[4/3] w-full object-cover${i > 0 ? " hidden" : ""}`;
+              return (
+                <SmartImage
+                  src={image}
+                  alt={`${title} — фото ${i + 1}`}
+                  eager={i === 0}
+                  widths={[640, 1024, 1600]}
+                  sizes="(min-width: 1024px) 55vw, 100vw"
+                  class={imgClass}
+                  data-photo={i}
+                />
+              );
+            })
+          }
+          <span
+            class="pointer-events-none absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-3 py-1 text-xs font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100"
+          >
+            Увеличить
+          </span>
+        </div>
+
+        {
+          images.length > 1 && (
+            <div class="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-6">
+              {images.map((image, i) => (
+                <button
+                  type="button"
+                  data-thumb={i}
+                  aria-pressed={i === 0 ? "true" : "false"}
+                  aria-label={`Фото ${i + 1}`}
+                  class="cursor-pointer overflow-hidden rounded-lg border-2 border-transparent transition aria-pressed:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <SmartImage
+                    src={image}
+                    alt=""
+                    widths={[160, 320]}
+                    sizes="140px"
+                    class="aspect-[4/3] w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )
+        }
+      </section>
+
+      <!-- Инфо + контакты из глобального конфига -->
+      <section aria-label="Информация о товаре">
+        <h1
+          class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+        >
+          {title}
+        </h1>
+
+        <p
+          class="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500"
+        >
+          <span
+            class="rounded bg-accent/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-accent-dark"
+          >
+            {type}
+          </span>
+          <span>{year} г.</span>
+          {mileage !== null && <span>· {formatMileage(mileage)}</span>}
+        </p>
+
+        <p class="mt-2 inline-flex items-center gap-1 text-sm text-slate-600">
+          <svg
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="size-4 shrink-0 text-slate-400"
+            aria-hidden="true"
+          >
+            <path
+              fill-rule="evenodd"
+              d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
+              clip-rule="evenodd"></path>
+          </svg>
+          {location}
+        </p>
+
+        <p class="mt-6 text-3xl font-bold text-slate-900">
+          {formatPrice(price)}
+        </p>
+        <!-- РАЗДЕЛ с КОНТАКТАМИ -->
+        <div class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+          <p class="text-sm font-semibold text-slate-900">
+            По вопросам скидок, покупки или лизинга
+          </p>
+          <a
+            href={CONTACTS.phoneHref}
+            class="mt-2 block text-xl font-bold text-slate-900 transition hover:text-accent-dark"
+          >
+            {CONTACTS.phone}
+          </a>
+
+          <div class="mt-4 grid grid-cols-3 gap-2">
+            {/* Изменено grid-cols-2 на grid-cols-3 */}
+            <a
+              href={`${CONTACTS.whatsapp}?text=${waText}`}
+              target="_blank"
+              rel="noopener"
+              class="rounded-lg bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-emerald-500"
+            >
+              WhatsApp
+            </a>
+            <a
+              href={CONTACTS.telegram}
+              target="_blank"
+              rel="noopener"
+              class="rounded-lg bg-sky-500 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-sky-400"
+            >
+              Telegram
+            </a>
+            <!-- Новый блок с кнопкой MAX -->
+            <a
+              href={CONTACTS.max}
+              target="_blank"
+              rel="noopener"
+              class="rounded-lg bg-purple-600 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-purple-500 flex items-center justify-center gap-1"
+            >
+              MAX
+            </a>
+          </div>
+
+          <div class="mt-4 space-y-1 text-sm text-slate-600">
+            <p>
+              <a
+                href={`mailto:${CONTACTS.email}`}
+                class="transition hover:text-accent-dark">{CONTACTS.email}</a
+              >
+            </p>
+            <p>
+              {CONTACTS.address}
+              <br /> г. Пенза, ул. Московская, д. 27, оф. 411
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Табы: описание / характеристики -->
+    <section class="mt-12" aria-label="Описание и характеристики">
+      <div
+        role="tablist"
+        aria-label="Информация о товаре"
+        class="flex gap-1 border-b border-slate-200"
+      >
+        <button
+          role="tab"
+          id="tab-description"
+          aria-selected="true"
+          aria-controls="panel-description"
+          tabindex="0"
+          class="tab-btn"
+        >
+          Описание
+        </button>
+        <button
+          role="tab"
+          id="tab-specs"
+          aria-selected="false"
+          aria-controls="panel-specs"
+          tabindex="-1"
+          class="tab-btn"
+        >
+          Характеристики
+        </button>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-description"
+        aria-labelledby="tab-description"
+        class="prose prose-slate mt-6 max-w-none"
+      >
+        {description.split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
+      </div>
+
+      <div
+        role="tabpanel"
+        id="panel-specs"
+        aria-labelledby="tab-specs"
+        hidden
+        class="mt-6"
+      >
+        <table class="w-full max-w-xl text-sm">
+          <caption class="sr-only">Характеристики {title}</caption>
+          <tbody>
+            {
+              specs.map((row) => (
+                <tr class="border-b border-slate-100">
+                  <th
+                    scope="row"
+                    class="py-2.5 pr-6 text-left font-medium text-slate-500"
+                  >
+                    {row.label}
+                  </th>
+                  <td class="py-2.5 text-slate-900">{row.value}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </article>
+
+  <!-- Sticky-бар с контактами (мобильные; данные из /src/data/contacts.ts) -->
+  <div
+    class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+  >
+    <div
+      class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5"
+    >
+      <div class="min-w-0">
+        <p class="truncate text-sm font-semibold text-slate-900">{title}</p>
+        <p class="text-sm font-bold text-accent-dark">{formatPrice(price)}</p>
+      </div>
+      <div class="flex shrink-0 gap-2">
+        <a
+          href={CONTACTS.phoneHref}
+          class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+          >Позвонить</a
+        >
+        <a
+          href={`${CONTACTS.whatsapp}?text=${waText}`}
+          target="_blank"
+          rel="noopener"
+          class="rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"
+        >
+          WhatsApp
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox -->
+  <div
+    id="lightbox"
+    class="fixed inset-0 z-[60] hidden bg-slate-950/95 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Просмотр фотографий"
+  >
+    <button
+      type="button"
+      id="lightbox-close"
+      aria-label="Закрыть"
+      class="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-2 text-white transition hover:bg-white/20"
+    >
+      <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+        <path
+          d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+        ></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      id="lightbox-prev"
+      aria-label="Предыдущее фото"
+      class="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
+    >
+      <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+        <path
+          fill-rule="evenodd"
+          d="M12.78 5.22a.75.75 0 0 1 0 1.06L9.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06L6.22 10.53a.75.75 0 0 1 0-1.06l5.5-5.25a.75.75 0 0 1 1.06 0Z"
+          clip-rule="evenodd"></path>
+      </svg>
+    </button>
+    <button
+      type="button"
+      id="lightbox-next"
+      aria-label="Следующее фото"
+      class="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
+    >
+      <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+        <path
+          fill-rule="evenodd"
+          d="M7.22 14.78a.75.75 0 0 1 0-1.06L10.94 10 7.22 6.28a.75.75 0 0 1 1.06-1.06l5.5 5.25a.75.75 0 0 1 0 1.06l-5.5 5.25a.75.75 0 0 1-1.06 0Z"
+          clip-rule="evenodd"></path>
+      </svg>
+    </button>
+
+    <div class="flex h-full items-center justify-center p-4 sm:p-10">
+      {
+        images.map((image, i) => {
+          const imgClass = `max-h-full max-w-full rounded-lg object-contain${i > 0 ? " hidden" : ""}`;
+          return (
+            <SmartImage
+              src={image}
+              alt={`${title} — фото ${i + 1} (увеличено)`}
+              widths={[1024, 1600]}
+              sizes="90vw"
+              class={imgClass}
+              data-lightbox={i}
+            />
+          );
+        })
+      }
+    </div>
+
+    <p
+      id="lightbox-counter"
+      class="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-sm text-white"
+    >
+    </p>
+  </div>
+
+  <script>
+    // --- Галерея: превью → главное фото ---
+    const mainPhotos = Array.from(document.querySelectorAll("[data-photo]"));
+    const thumbs = Array.from(document.querySelectorAll("[data-thumb]"));
+    let current = 0;
+
+    function syncGallery() {
+      mainPhotos.forEach((photo, i) =>
+        photo.classList.toggle("hidden", i !== current),
+      );
+      thumbs.forEach((thumb, i) =>
+        thumb.setAttribute("aria-pressed", String(i === current)),
+      );
+    }
+
+    thumbs.forEach((thumb) =>
+      thumb.addEventListener("click", () => {
+        current = Number(thumb.dataset.thumb);
+        syncGallery();
+      }),
+    );
+
+    // --- Lightbox ---
+    const lightbox = document.getElementById("lightbox");
+    const lightboxPhotos = Array.from(
+      document.querySelectorAll("[data-lightbox]"),
+    );
+    const counter = document.getElementById("lightbox-counter");
+
+    function showInLightbox(index) {
+      current = (index + lightboxPhotos.length) % lightboxPhotos.length;
+      lightboxPhotos.forEach((photo, i) =>
+        photo.classList.toggle("hidden", i !== current),
+      );
+      counter.textContent = `${current + 1} / ${lightboxPhotos.length}`;
+    }
+
+    function openLightbox() {
+      showInLightbox(current);
+      lightbox.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeLightbox() {
+      lightbox.classList.add("hidden");
+      document.body.style.overflow = "";
+    }
+
+    document
+      .getElementById("gallery-main")
+      ?.addEventListener("click", openLightbox);
+    document
+      .getElementById("lightbox-close")
+      ?.addEventListener("click", closeLightbox);
+    document
+      .getElementById("lightbox-prev")
+      ?.addEventListener("click", () => showInLightbox(current - 1));
+    document
+      .getElementById("lightbox-next")
+      ?.addEventListener("click", () => showInLightbox(current + 1));
+
+    // Клик по затемнению (не по кнопкам и не по фото) закрывает
+    lightbox?.addEventListener("click", (event) => {
+      if (
+        event.target.closest("button") ||
+        event.target.closest("[data-lightbox]")
+      )
+        return;
+      closeLightbox();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (lightbox.classList.contains("hidden")) return;
+      if (event.key === "Escape") closeLightbox();
+      if (event.key === "ArrowLeft") showInLightbox(current - 1);
+      if (event.key === "ArrowRight") showInLightbox(current + 1);
+    });
+
+    // --- Табы ---
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+
+    tabs.forEach((tab) =>
+      tab.addEventListener("click", () => {
+        tabs.forEach((t) => {
+          const selected = t === tab;
+          t.setAttribute("aria-selected", String(selected));
+          t.tabIndex = selected ? 0 : -1;
+        });
+        const target = tab.getAttribute("aria-controls");
+        panels.forEach((panel) => {
+          panel.hidden = panel.id !== target;
+        });
+      }),
+    );
+  </script>
+</BaseLayout>
