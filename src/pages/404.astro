@@ -6,10 +6,8 @@ import { CONTACTS } from "../data/contacts";
 <BaseLayout
   title={`404 — Страница не найдена | ${CONTACTS.company}`}
   description="Запрашиваемая страница не найдена. Перейдите в каталог техники, спецтехники и оборудования или позвоните нам — поможем подобрать нужную позицию."
+  noindex
 >
-  <!-- Не индексируем служебную страницу поисковиками -->
-  <meta slot="structured-data" name="robots" content="noindex" />
-
   <section
     aria-label="Страница не найдена"
     class="mx-auto flex max-w-7xl flex-col items-center px-4 py-16 text-center sm:py-24"
@@ -49,7 +47,7 @@ import { CONTACTS } from "../data/contacts";
 
     <p class="mt-6 text-sm text-slate-400">
       Или напишите нам:&nbsp;
-        
+
       <a
         href={`mailto:${CONTACTS.email}`}
         class="font-medium text-accent-dark transition hover:text-accent">{CONTACTS.email}</a

@@ -10,7 +10,7 @@ dist/
 
 # Локальные конфиги AI-ассистентов (не нужны другим разработчикам)
 .continue/
-.gigacode/
+.gigacode_vsc/
 .kilo/
 
 # Системные файлы
@@ -18,7 +18,7 @@ dist/
 Thumbs.db
 
 # Фотографии
-*.jpg
+src/assets/images/
 
 # Данные
 data.json

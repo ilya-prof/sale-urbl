@@ -4,17 +4,18 @@ server {
     index index.html;
 
     # Включаем базовое сжатие для скорости
+    # (text/html сжимается всегда; добавляем json/xml — для sitemap и robots.txt)
     gzip on;
-    gzip_types text/css application/javascript image/svg+xml;
+    gzip_types text/css application/javascript application/json application/xml image/svg+xml text/plain;
 
     location / {
         try_files $uri $uri/ =404;
     }
 
-    # Простое кэширование для папки _astro (без жесткой блокировки обновлений)
+    # _astro: файлы с хешем в имени — можно кэшировать «навечно»
     location ~* ^/_astro/ {
-        expires 7d;
-        add_header Cache-Control "public";
+        expires 1y;
+        add_header Cache-Control "public, immutable";
     }
 
     error_page 404 /404.html;
@@ -29,12 +30,22 @@ server {
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 }
 
+# www → основной домен (защита от дублей в поисковой выдаче)
 server {
-    if ($host = sale-urbl.ru) {
-        return 301 https://$host$request_uri;
-    }
+    listen 443 ssl;
+    server_name www.sale-urbl.ru;
+    ssl_certificate /etc/letsencrypt/live/sale-urbl.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sale-urbl.ru/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 
+    return 301 https://sale-urbl.ru$request_uri;
+}
+
+# http → https (включая www: сначала сюда, затем 301 выше уберёт www)
+server {
     listen 80;
-    server_name sale-urbl.ru;
-    return 404;
+    server_name sale-urbl.ru www.sale-urbl.ru;
+
+    return 301 https://sale-urbl.ru$request_uri;
 }

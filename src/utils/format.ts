@@ -22,16 +22,23 @@ export function formatMileage(km?: number | null): string {
   return `${new Intl.NumberFormat("ru-RU").format(km)} км`;
 }
 
-/** Короткий анонс описания — для meta description. */
+/**
+ * Короткий анонс описания — для meta description.
+ * Обрезаем по границе слова, чтобы не рвать слово посреди буквы.
+ */
 export function excerpt(md: string | null | undefined, length = 160): string {
-  // Если md равно null или undefined, возвращаем пустую строку
   if (!md) return '';
-  
+
   const clean = md
     .replace(/[#>*`|[\]_]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return clean.length > length ? `${clean.slice(0, length).trimEnd()}…` : clean;
+  if (clean.length <= length) return clean;
+
+  const cut = clean.slice(0, length);
+  const lastSpace = cut.lastIndexOf(' ');
+  const head = lastSpace > length * 0.6 ? cut.slice(0, lastSpace) : cut.trimEnd();
+  return `${head.replace(/[,;:\s]+$/, '')}…`;
 }
 
 /** Русская плюрализация: pluralRu(3, 'позиция', 'позиции', 'позиций'). */

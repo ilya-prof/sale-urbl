@@ -3,6 +3,8 @@ import { getCollection } from "astro:content";
 import type { CollectionEntry } from "astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SmartImage from "../components/SmartImage.astro";
+import { getImage } from "astro:assets";
+import { resolveImage } from "../utils/images";
 import { CONTACTS } from "../data/contacts";
 import {
   excerpt,
@@ -30,9 +32,44 @@ const { title, type, year, mileage, location, images, description, price } =
 const pageTitle = `${title} ${year} — ${location} | ${CONTACTS.company}`;
 const pageDescription = excerpt(description, 160);
 
-const site = Astro.site ?? new URL("https://example.com");
+const site = Astro.site;
 const canonicalUrl = new URL(`/${item.id}/`, site).href;
-const absoluteImages = images.map((path) => new URL(path, site).href);
+
+/**
+ * Абсолютный URL изображения OG-картинки + её размеры.
+ * Путь совпадает с тем, что рендерит SmartImage:
+ * файл из src/assets/images/ → webp-вариант (/_astro/…webp),
+ * файл из public/images/ → исходный путь (размеры неизвестны).
+ * Формат — webp: деплой отдаёт только webp, поэтому здесь
+ * сознательно не генерируем jpg.
+ */
+async function ogImageData(path: string): Promise<{
+  url: string;
+  width?: number;
+  height?: number;
+}> {
+  const resolved = resolveImage(path);
+  if (!resolved) {
+    // Нет в src/assets — фото лежит в public/, отдаём путь как есть
+    return { url: site ? new URL(path, site).href : path };
+  }
+  // webp-вариант под OG (1200px — стандарт соцсетей для превью)
+  const meta = await getImage({
+    src: resolved,
+    format: "webp",
+    width: 1200,
+  });
+  return {
+    url: site ? new URL(meta.src, site).href : meta.src,
+    // getImage не отдаёт размеры — считаем сами, сохраняя пропорции исходника
+    width: 1200,
+    height: Math.round((1200 * resolved.height) / resolved.width),
+  };
+}
+
+const ogImages = await Promise.all(images.map(ogImageData));
+const absoluteImages = ogImages.map((img) => img.url); // для Schema.org Product
+
 const priceNumber = parsePriceNumber(price);
 
 /** Schema.org Product — генерируется автоматически из полей JSON. */
@@ -56,6 +93,30 @@ const productSchema = {
   }),
 };
 
+/**
+ * Schema.org BreadcrumbList — цепочка «Каталог → Категория → Товар»
+ * для сниппета в поисковой выдаче.
+ */
+const breadcrumbSchema = {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    {
+      "@type": "ListItem",
+      position: 1,
+      name: "Каталог",
+      item: site ? site.href : "/",
+    },
+    { "@type": "ListItem", position: 2, name: type },
+    {
+      "@type": "ListItem",
+      position: 3,
+      name: `${title} ${year}`,
+      item: canonicalUrl,
+    },
+  ],
+};
+
 /** Таблица характеристик (вкладка «Характеристики»). */
 const specs = [
   { label: "Категория", value: type },
@@ -75,13 +136,15 @@ const waText = encodeURIComponent(
 <BaseLayout
   title={pageTitle}
   description={pageDescription}
-  ogImage={absoluteImages[0]}
-  ogType="product"
+  ogImage={ogImages[0].url}
+  ogImageWidth={ogImages[0].width}
+  ogImageHeight={ogImages[0].height}
+  ogImageAlt={`${title} ${year} — фото 1`}
 >
   <script
     slot="structured-data"
     type="application/ld+json"
-    set:html={JSON.stringify(productSchema)}
+    set:html={JSON.stringify([productSchema, breadcrumbSchema])}
   />
 
   <article class="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:pb-12">
@@ -204,7 +267,6 @@ const waText = encodeURIComponent(
           </a>
 
           <div class="mt-4 grid grid-cols-3 gap-2">
-            {/* Изменено grid-cols-2 на grid-cols-3 */}
             <a
               href={`${CONTACTS.whatsapp}?text=${waText}`}
               target="_blank"
@@ -221,7 +283,6 @@ const waText = encodeURIComponent(
             >
               Telegram
             </a>
-            <!-- Новый блок с кнопкой MAX -->
             <a
               href={CONTACTS.max}
               target="_blank"
@@ -241,7 +302,7 @@ const waText = encodeURIComponent(
             </p>
             <p>
               {CONTACTS.address}
-              <br /> г. Пенза, ул. Московская, д. 27, оф. 411
+              <br /> {CONTACTS.addressPenza}
             </p>
           </div>
         </div>
