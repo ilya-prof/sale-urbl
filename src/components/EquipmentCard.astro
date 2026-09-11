@@ -74,9 +74,10 @@ const searchIndex = `${title} ${location}`.toLowerCase();
     </h2>
 
     <p class="mt-1.5 text-sm text-slate-500 sm:block">
-      {year && `${year} г.`}{mileage !== null && ` · ${formatMileage(mileage)}`}
+      {year && `${year} г.`}{
+        mileage !== null && ` · ${formatMileage(mileage)}`
+      }{location !== null && <span class="sm:hidden"> · {location}</span>}
     </p>
-
     <div
       class="mt-auto flex items-end justify-between gap-2 border-t border-slate-100 pt-3"
     >
