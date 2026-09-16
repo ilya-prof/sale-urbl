@@ -98,9 +98,11 @@ const orgSchema = {
     </div>
   </section>
 
-  <!-- Фильтры + поиск (липнут под шапкой) -->
+
+  <!-- Фильтры + поиск (липнут под шапкой; при скролле вниз уезжает под шапку) -->
   <section
-    class="sticky top-24 z-30 border-b border-slate-200 bg-slate-50/95 backdrop-blur"
+    id="catalog-toolbar"
+    class="sticky top-24 z-30 border-b border-slate-200 bg-slate-50/95 backdrop-blur transition-transform duration-300 ease-out will-change-transform"
     aria-label="Фильтры каталога"
   >
     <div
@@ -305,6 +307,46 @@ const orgSchema = {
       }, 150);
     });
 
+    // Скрытие фильтра при скролле вниз — чтобы не закрывать карточки.
+    // На мобильных панель категорий уже скрыта за кнопкой «Фильтр»,
+    // поэтому на десктопе нужно скрывать сам тулбар.
+    const toolbar = document.getElementById("catalog-toolbar");
+    let lastScrollY = 0;
+    let toolbarVisible = true;
+    const HIDE_THRESHOLD = 60; // px
+
+    function updateToolbar() {
+      const currentScrollY = window.scrollY;
+      const scrollingDown = currentScrollY > lastScrollY + HIDE_THRESHOLD;
+      const scrollingUp = lastScrollY > currentScrollY + HIDE_THRESHOLD;
+      const atTop = currentScrollY <= 0;
+
+      if (atTop) {
+        if (!toolbarVisible) {
+          toolbarVisible = true;
+          toolbar.style.transform = "";
+        }
+      } else if (scrollingDown && toolbarVisible) {
+        toolbarVisible = false;
+        toolbar.style.transform = "translateY(-100%)";
+      } else if (scrollingUp && !toolbarVisible) {
+        toolbarVisible = true;
+        toolbar.style.transform = "";
+      }
+      lastScrollY = currentScrollY;
+    }
+
+    let scrollTicking = false;
+    window.addEventListener("scroll", () => {
+      if (!scrollTicking) {
+        requestAnimationFrame(() => {
+          updateToolbar();
+          scrollTicking = false;
+        });
+        scrollTicking = true;
+      }
+    }, { passive: true });
+
     // Ленивая подгрузка: когда сентинел приближается к видимой области
     // (с запасом 400px), открываем следующую порцию карточек.
     function loadMore() {
@@ -329,6 +371,53 @@ const orgSchema = {
       { rootMargin: "400px 0px" },
     ).observe(sentinel);
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     render();
   </script>
 </BaseLayout>
+
+
+
+
+
+
