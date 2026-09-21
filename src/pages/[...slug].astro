@@ -1,6 +1,6 @@
 ---
 import { getCollection } from "astro:content";
-import type { CollectionEntry } from "astro";
+import type { CollectionEntry } from "astro:content";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SmartImage from "../components/SmartImage.astro";
 import { getImage } from "astro:assets";
@@ -142,6 +142,7 @@ const waText = encodeURIComponent(
   ogImageAlt={`${title} ${year} — фото 1`}
 >
   <script
+    is:inline
     slot="structured-data"
     type="application/ld+json"
     set:html={JSON.stringify([productSchema, breadcrumbSchema])}
@@ -302,7 +303,8 @@ const waText = encodeURIComponent(
             </p>
             <p>
               {CONTACTS.address}
-              <br /> {CONTACTS.addressPenza}
+              <br />
+              {CONTACTS.addressPenza}
             </p>
           </div>
         </div>
@@ -344,7 +346,7 @@ const waText = encodeURIComponent(
         aria-labelledby="tab-description"
         class="prose prose-slate mt-6 max-w-none"
       >
-        {description.split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
+        {(description ?? "").split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
       </div>
 
       <div
@@ -480,7 +482,9 @@ const waText = encodeURIComponent(
   <script>
     // --- Галерея: превью → главное фото ---
     const mainPhotos = Array.from(document.querySelectorAll("[data-photo]"));
-    const thumbs = Array.from(document.querySelectorAll("[data-thumb]"));
+    const thumbs = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-thumb]"),
+    );
     let current = 0;
 
     function syncGallery() {
@@ -498,66 +502,72 @@ const waText = encodeURIComponent(
         syncGallery();
       }),
     );
-
     // --- Lightbox ---
     const lightbox = document.getElementById("lightbox");
     const lightboxPhotos = Array.from(
-      document.querySelectorAll("[data-lightbox]"),
+      document.querySelectorAll<HTMLElement>("[data-lightbox]"),
     );
     const counter = document.getElementById("lightbox-counter");
 
-    function showInLightbox(index) {
-      current = (index + lightboxPhotos.length) % lightboxPhotos.length;
-      lightboxPhotos.forEach((photo, i) =>
-        photo.classList.toggle("hidden", i !== current),
-      );
-      counter.textContent = `${current + 1} / ${lightboxPhotos.length}`;
+    if (lightbox && counter) {
+      const showInLightbox = (index: number) => {
+        current = (index + lightboxPhotos.length) % lightboxPhotos.length;
+        lightboxPhotos.forEach((photo, i) =>
+          photo.classList.toggle("hidden", i !== current),
+        );
+        counter.textContent = `${current + 1} / ${lightboxPhotos.length}`;
+      };
+
+      const openLightbox = () => {
+        showInLightbox(current);
+        lightbox.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+      };
+
+      const closeLightbox = () => {
+        lightbox.classList.add("hidden");
+        document.body.style.overflow = "";
+      };
+
+      document
+        .getElementById("gallery-main")
+        ?.addEventListener("click", openLightbox);
+      document
+        .getElementById("lightbox-close")
+        ?.addEventListener("click", closeLightbox);
+      document
+        .getElementById("lightbox-prev")
+        ?.addEventListener("click", () => showInLightbox(current - 1));
+      document
+        .getElementById("lightbox-next")
+        ?.addEventListener("click", () => showInLightbox(current + 1));
+
+      // Клик по затемнению (не по кнопкам и не по фото) закрывает
+      lightbox.addEventListener("click", (event) => {
+        const target = event.target;
+        if (
+          target instanceof Element &&
+          (target.closest("button") || target.closest("[data-lightbox]"))
+        )
+          return;
+        closeLightbox();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (lightbox.classList.contains("hidden")) return;
+        if (event.key === "Escape") closeLightbox();
+        if (event.key === "ArrowLeft") showInLightbox(current - 1);
+        if (event.key === "ArrowRight") showInLightbox(current + 1);
+      });
     }
-
-    function openLightbox() {
-      showInLightbox(current);
-      lightbox.classList.remove("hidden");
-      document.body.style.overflow = "hidden";
-    }
-
-    function closeLightbox() {
-      lightbox.classList.add("hidden");
-      document.body.style.overflow = "";
-    }
-
-    document
-      .getElementById("gallery-main")
-      ?.addEventListener("click", openLightbox);
-    document
-      .getElementById("lightbox-close")
-      ?.addEventListener("click", closeLightbox);
-    document
-      .getElementById("lightbox-prev")
-      ?.addEventListener("click", () => showInLightbox(current - 1));
-    document
-      .getElementById("lightbox-next")
-      ?.addEventListener("click", () => showInLightbox(current + 1));
-
-    // Клик по затемнению (не по кнопкам и не по фото) закрывает
-    lightbox?.addEventListener("click", (event) => {
-      if (
-        event.target.closest("button") ||
-        event.target.closest("[data-lightbox]")
-      )
-        return;
-      closeLightbox();
-    });
-
-    document.addEventListener("keydown", (event) => {
-      if (lightbox.classList.contains("hidden")) return;
-      if (event.key === "Escape") closeLightbox();
-      if (event.key === "ArrowLeft") showInLightbox(current - 1);
-      if (event.key === "ArrowRight") showInLightbox(current + 1);
-    });
 
     // --- Табы ---
-    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-    const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+    const tabs = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    const panels = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="tabpanel"]'),
+    );
 
     tabs.forEach((tab) =>
       tab.addEventListener("click", () => {
