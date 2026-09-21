@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sale-urbl.ru/sitemap.xml
+Sitemap: https://sale-urbl.ru/sitemap-index.xml
