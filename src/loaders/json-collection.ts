@@ -44,23 +44,25 @@ export function jsonArray(
         }
 
         store.clear();
-        const seen = new Set<string>();
+        const seen = new Map<string, number>();
 
         for (let index = 0; index < items.length; index++) {
           const data = items[index] as Record<string, unknown>;
-          const id = generateId(data, index);
+          let id = generateId(data, index);
 
           if (!id) {
             throw new Error(
               `${fileName}, позиция №${index + 1}: не удалось сгенерировать URL — поле наименования обязательно.`,
             );
           }
+          // Если ID уже занят — добавляем суффикс -1, -2 и т.д.
           if (seen.has(id)) {
-            throw new Error(
-              `${fileName}, позиция №${index + 1}: дублирующийся URL «/${id}/» — измените наименование или задайте slug.`,
-            );
+            const count = seen.get(id)! + 1;
+            seen.set(id, count);
+            id = `${id}-${count}`;
+          } else {
+            seen.set(id, 1);
           }
-          seen.add(id);
 
           // order — порядковый номер в исходном JSON; хранится в данных,
           // чтобы каталог можно было отсортировать в исходном порядке.

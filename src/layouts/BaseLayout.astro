@@ -1,12 +1,14 @@
 ---
 import "../styles/global.css";
 import { CONTACTS } from "../data/contacts";
-import Logo from "../logo.svg";
+import logoImage from "../logo.png";
 
 interface Props {
   title: string;
   description?: string;
-  /** Абсолютный URL картинки для Open Graph (страница товара). */
+  /** Тип Open Graph объекта (website для каталога, product для карточки товара). */
+  ogType?: "website" | "product";
+  /** Абсолютный URL картинки для Open Graph (страница товара или каталога). */
   ogImage?: string;
   /** Размеры OG-картинки — помогают соцсетям отрисовать превью без скачивания файла. */
   ogImageWidth?: number;
@@ -15,27 +17,32 @@ interface Props {
   /** Что на картинке — для доступности (og:image:alt). */
   ogImageAlt?: string;
   /**
-   * true — служебная страница: рендерим noindex и НЕ рендерим canonical
-   * (canonical + noindex на одной странице конфликтуют, Google может
-   * проигнорировать noindex).
-   */
+    * true — служебная страница: рендерим noindex и НЕ рендерим canonical
+    * (canonical + noindex на одной странице конфликтуют, Google может
+    * проигнорировать noindex).
+    */
   noindex?: boolean;
+  /** Строка с количеством позиций: "100 позиций" и т.д. */
+  totalLabel?: string;
 }
 
 const {
   title,
   description = CONTACTS.tagline,
+  ogType = "website",
   ogImage,
   ogImageWidth,
   ogImageHeight,
   ogImageAlt,
   noindex = false,
+  totalLabel,
 } = Astro.props;
 
 // noindex-страницам canonical не нужен
-const canonical = !noindex && Astro.site
-  ? new URL(Astro.url.pathname, Astro.site).href
-  : undefined;
+const canonical =
+  !noindex && Astro.site
+    ? new URL(Astro.url.pathname, Astro.site).href
+    : undefined;
 
 const ogImageType = ogImage
   ? ogImage.endsWith(".png")
@@ -56,34 +63,40 @@ const ogImageType = ogImage
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     {canonical && <link rel="canonical" href={canonical} />}
-    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:site_name" content={CONTACTS.company} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     {canonical && <meta property="og:url" content={canonical} />}
     {ogImage && <meta property="og:image" content={ogImage} />}
     {ogImageType && <meta property="og:image:type" content={ogImageType} />}
-    {ogImageWidth && <meta property="og:image:width" content={ogImageWidth} />}
-    {ogImageHeight && <meta property="og:image:height" content={ogImageHeight} />}
+    {ogImageWidth && <meta property="og:image:width" content={String(ogImageWidth)} />}
+    {
+      ogImageHeight && (
+        <meta property="og:image:height" content={String(ogImageHeight)} />
+      )
+    }
     {ogImageAlt && <meta property="og:image:alt" content={ogImageAlt} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     {ogImage && <meta name="twitter:image" content={ogImage} />}
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <slot name="structured-data" />
+
     <!-- Yandex.Metrika counter -->
-    <script type="text/javascript">
+    <script is:inline type="text/javascript">
       (function(m,e,t,r,i,k,a){
         m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
         m[i].l=1*new Date();
         for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
         k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-      })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=112855935', 'ym');
+      })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=114184820', 'ym');
 
-      ym(112855935, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+      ym(114184820, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
     </script>
-    <noscript><div><img src="https://mc.yandex.ru/watch/112855935" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+    <noscript><div><img src="https://mc.yandex.ru/watch/114184820" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <!-- /Yandex.Metrika counter -->
   </head>
 
@@ -96,18 +109,39 @@ const ogImageType = ogImage
         class="mx-auto flex h-24 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
       >
         <a href="/" class="flex items-center gap-2.5 font-semibold">
-          <Logo height={64} />
+          <img src={logoImage.src} alt={CONTACTS.company} style="width: 72px;" />
         </a>
-        <div class="flex items-right gap-4 justify-between">
-          <nav
-            class="hidden items-center text-lg gap-6 text-slate-300 md:flex"
-            aria-label="Основная навигация"
+        <!-- Заголовок каталога в шапке -->
+        <div class="hidden items-center justify-center text-sm text-slate-300 md:flex md:text-base lg:text-lg">
+          <slot name="catalog-header">
+            <a href="/" class="flex flex-col text-white transition hover:border-accent hover:text-accent">
+              <span class="font-semibold uppercase">{totalLabel}</span>
+              <span class="font-semibold uppercase">легковой и грузовой транспорт, спецтехника, оборудование</span>
+            </a>
+          </slot>
+        </div>
+        <div class="flex items-center gap-4">
+          <!-- Кнопка скачать каталог -->
+          <a
+            href="/catalog.pdf"
+            download
+            class="flex shrink-0 items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-white transition hover:border-accent hover:text-accent"
           >
-            <a href="/" class="transition hover:text-white">Каталог</a>
-            <a href="/#contacts-footer" class="transition hover:text-white"
-              >Контакты</a
+            <svg
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              class="size-4 shrink-0"
+              aria-hidden="true"
             >
-          </nav>
+              <path
+                d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"
+              ></path>
+              <path
+                d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"
+              ></path>
+            </svg>
+            <span class="hidden md:inline">Каталог PDF</span>
+          </a>
           <!-- Телефон: на мобильных — круглая кнопка с иконкой (номер не влезает), на десктопе — иконка + номер -->
           <a
             href={CONTACTS.phoneHref}
@@ -142,7 +176,7 @@ const ogImageType = ogImage
         class="mx-auto grid max-w-7xl gap-10 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8"
       >
         <div class="mx-auto flex flex-col items-center text-center">
-          <Logo height={48} />
+          <img src={logoImage.src} alt={CONTACTS.company} style="width: 100px;" />
           <p class="mt-2 text-sm leading-relaxed text-slate-400">
             {CONTACTS.tagline}
           </p>
@@ -164,8 +198,6 @@ const ogImageType = ogImage
                 class="transition hover:text-accent">{CONTACTS.email}</a
               >
             </li>
-            <li>{CONTACTS.address}</li>
-            <li>{CONTACTS.addressPenza}</li>
           </ul>
         </div>
 
@@ -215,9 +247,10 @@ const ogImageType = ogImage
           class="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 sm:px-6 lg:px-8"
         >
           © {new Date().getFullYear()}
-          {CONTACTS.company}. Информация на сайте не является публичной офертой.
+          &nbsp;Продажа - Лизинг. Информация на сайте не является публичной офертой.
         </p>
       </div>
     </footer>
   </body>
 </html>
+

@@ -18,7 +18,7 @@ const totalLabel = `${items.length} ${pluralRu(items.length, "позиция", "
 
 const pageDescription = `Каталог техники с фото и ценами: легковой и грузовой транспорт, спецтехника, оборудование. ${totalLabel}. Звоните: ${CONTACTS.phone}`;
 
-/** Schema.org Organization — компания с контактами для локального SEO. */
+/** Schema.org Organization — компания с контактами и филиалами для локального SEO. */
 const orgSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
@@ -27,25 +27,34 @@ const orgSchema = {
   url: Astro.site?.href,
   email: CONTACTS.email,
   telephone: CONTACTS.phoneIntl,
+  areaServed: {
+    "@type": "Country",
+    name: "RU",
+  },
   address: [
     {
       "@type": "PostalAddress",
-      streetAddress: "ул. Ворошилова, д. 2А",
+      addressCountry: "RU",
       addressLocality: "Ижевск",
-      addressCountry: "RU",
+      streetAddress: "ул. Ворошилова, д. 2а",
     },
-    {
-      "@type": "PostalAddress",
-      streetAddress: "ул. Московская, д. 27, оф. 411",
-      addressLocality: "Пенза",
-      addressCountry: "RU",
-    },
+    ...(CONTACTS.addressPenza
+      ? [
+          {
+            "@type": "PostalAddress",
+            addressCountry: "RU",
+            addressLocality: "Пенза",
+            streetAddress: CONTACTS.addressPenza,
+          },
+        ]
+      : []),
   ],
   contactPoint: {
     "@type": "ContactPoint",
     telephone: CONTACTS.phoneIntl,
     contactType: "sales",
     availableLanguage: "ru",
+    areaServed: "RU",
   },
 };
 ---
@@ -57,47 +66,14 @@ const orgSchema = {
   ogImageWidth={1200}
   ogImageHeight={630}
   ogImageAlt={`Каталог техники — ${CONTACTS.company}`}
+  totalLabel={totalLabel}
 >
   <script
+    is:inline
     slot="structured-data"
     type="application/ld+json"
     set:html={JSON.stringify(orgSchema)}
   />
-
-  <!-- Заголовок -->
-  <section class="border-b border-slate-200 bg-white">
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-        Каталог техники
-      </h1>
-      <div class="mt-1.5 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-slate-500">
-          {totalLabel}: легковой и грузовой транспорт, спецтехника, оборудование.
-        </p>
-        <a
-          href="/catalog.pdf"
-          download
-          class="inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-900 bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
-        >
-          <svg
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            class="size-4"
-            aria-hidden="true"
-          >
-            <path
-              d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"
-            ></path>
-            <path
-              d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"
-            ></path>
-          </svg>
-          Каталог PDF
-        </a>
-      </div>
-    </div>
-  </section>
-
 
   <!-- Фильтры + поиск (липнут под шапкой; при скролле вниз уезжает под шапку) -->
   <section
@@ -153,11 +129,11 @@ const orgSchema = {
           aria-label="Поиск по каталогу"
           placeholder="Поиск по названию…"
           autocomplete="off"
-          class="w-full rounded-full border border-slate-300 bg-white py-2 pl-9 pr-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+          class="w-full rounded-full border border-slate-300 bg-white py-1 pl-9 pr-4 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
         />
       </div>
 
-      <!-- Категории: на телефоне — одна прокручиваемая строка (по кнопке «Фильтр»), на десктопе — переносами, как раньше -->
+      <!-- Категории: на телефоне — одна прокручиваемая строка (по кнопке «Фильтр»), на десктопе — переносами -->
       <div
         id="filter-group"
         class="order-3 flex basis-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 lg:order-1 lg:basis-auto lg:flex-wrap lg:overflow-visible lg:pb-0"
@@ -308,8 +284,6 @@ const orgSchema = {
     });
 
     // Скрытие фильтра при скролле вниз — чтобы не закрывать карточки.
-    // На мобильных панель категорий уже скрыта за кнопкой «Фильтр»,
-    // поэтому на десктопе нужно скрывать сам тулбар.
     const toolbar = document.getElementById("catalog-toolbar");
     let lastScrollY = 0;
     let toolbarVisible = true;
@@ -337,23 +311,25 @@ const orgSchema = {
     }
 
     let scrollTicking = false;
-    window.addEventListener("scroll", () => {
-      if (!scrollTicking) {
-        requestAnimationFrame(() => {
-          updateToolbar();
-          scrollTicking = false;
-        });
-        scrollTicking = true;
-      }
-    }, { passive: true });
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (!scrollTicking) {
+          requestAnimationFrame(() => {
+            updateToolbar();
+            scrollTicking = false;
+          });
+          scrollTicking = true;
+        }
+      },
+      { passive: true },
+    );
 
     // Ленивая подгрузка: когда сентинел приближается к видимой области
     // (с запасом 400px), открываем следующую порцию карточек.
     function loadMore() {
       shown += BATCH;
       render();
-      // Если сентинел всё ещё в поле зрения (большой экран / быстрый скролл),
-      // дозагружаем следующую порцию в следующем кадре.
       requestAnimationFrame(() => {
         if (
           !sentinel.hidden &&
@@ -371,53 +347,7 @@ const orgSchema = {
       { rootMargin: "400px 0px" },
     ).observe(sentinel);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     render();
   </script>
 </BaseLayout>
-
-
-
-
-
 

@@ -11,6 +11,7 @@ import {
   formatMileage,
   formatPrice,
   parsePriceNumber,
+  pluralRu,
 } from "../utils/format";
 
 export async function getStaticPaths() {
@@ -29,19 +30,25 @@ const { item } = Astro.props;
 const { title, type, year, mileage, location, images, description, price } =
   item.data;
 
-const pageTitle = `${title} ${year} — ${location} | ${CONTACTS.company}`;
-const pageDescription = excerpt(description, 160);
+// Общее количество позиций в каталоге (для заголовка в шапке)
+const allItems = await getCollection("equipment");
+const totalLabel = `${allItems.length} ${pluralRu(allItems.length, "позиция", "позиции", "позиций")}`;
+
+const formattedPrice = formatPrice(price);
+const pageTitle = `${title} (${year} г.) — ${location} | ${CONTACTS.company}`;
+
+// Плотный SEO-description с ценой, городом, годом и кратким описанием
+const rawExcerpt = excerpt(description, 110);
+const pageDescription = `${title}, ${year} г.в. Цена: ${formattedPrice}. Место нахождения: ${location}. ${rawExcerpt}`.trim();
 
 const site = Astro.site;
-const canonicalUrl = new URL(`/${item.id}/`, site).href;
+const canonicalUrl = site ? new URL(`/${item.id}/`, site).href : `/${item.id}/`;
 
 /**
  * Абсолютный URL изображения OG-картинки + её размеры.
  * Путь совпадает с тем, что рендерит SmartImage:
  * файл из src/assets/images/ → webp-вариант (/_astro/…webp),
  * файл из public/images/ → исходный путь (размеры неизвестны).
- * Формат — webp: деплой отдаёт только webp, поэтому здесь
- * сознательно не генерируем jpg.
  */
 async function ogImageData(path: string): Promise<{
   url: string;
@@ -50,10 +57,8 @@ async function ogImageData(path: string): Promise<{
 }> {
   const resolved = resolveImage(path);
   if (!resolved) {
-    // Нет в src/assets — фото лежит в public/, отдаём путь как есть
     return { url: site ? new URL(path, site).href : path };
   }
-  // webp-вариант под OG (1200px — стандарт соцсетей для превью)
   const meta = await getImage({
     src: resolved,
     format: "webp",
@@ -61,27 +66,48 @@ async function ogImageData(path: string): Promise<{
   });
   return {
     url: site ? new URL(meta.src, site).href : meta.src,
-    // getImage не отдаёт размеры — считаем сами, сохраняя пропорции исходника
     width: 1200,
     height: Math.round((1200 * resolved.height) / resolved.width),
   };
 }
 
 const ogImages = await Promise.all(images.map(ogImageData));
-const absoluteImages = ogImages.map((img) => img.url); // для Schema.org Product
+const absoluteImages = ogImages.map((img) => img.url);
 
 const priceNumber = parsePriceNumber(price);
 
-/** Schema.org Product — генерируется автоматически из полей JSON. */
+/** Schema.org Product — с городом нахождения, состоянием б/у и характеристиками. */
 const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
-  name: `${title} ${year}`,
+  name: `${title} (${year} г.)`,
   sku: item.id,
   description: pageDescription,
   category: type,
   image: absoluteImages,
   productionDate: String(year),
+  itemCondition: "https://schema.org/UsedCondition",
+  additionalProperty: [
+    {
+      "@type": "PropertyValue",
+      name: "Место нахождения",
+      value: location,
+    },
+    {
+      "@type": "PropertyValue",
+      name: "Год выпуска",
+      value: String(year),
+    },
+    ...(mileage != null
+      ? [
+          {
+            "@type": "PropertyValue",
+            name: "Пробег",
+            value: formatMileage(mileage),
+          },
+        ]
+      : []),
+  ],
   ...(priceNumber !== null && {
     offers: {
       "@type": "Offer",
@@ -89,6 +115,21 @@ const productSchema = {
       price: priceNumber,
       priceCurrency: "RUB",
       availability: "https://schema.org/InStock",
+      itemCondition: "https://schema.org/UsedCondition",
+      availableAtOrFrom: {
+        "@type": "Place",
+        name: location,
+        address: {
+          "@type": "PostalAddress",
+          addressCountry: "RU",
+          addressLocality: location,
+        },
+      },
+      seller: {
+        "@type": "Organization",
+        name: CONTACTS.company,
+        telephone: CONTACTS.phoneIntl,
+      },
     },
   }),
 };
@@ -111,7 +152,7 @@ const breadcrumbSchema = {
     {
       "@type": "ListItem",
       position: 3,
-      name: `${title} ${year}`,
+      name: `${title} (${year} г.)`,
       item: canonicalUrl,
     },
   ],
@@ -121,25 +162,27 @@ const breadcrumbSchema = {
 const specs = [
   { label: "Категория", value: type },
   { label: "Год выпуска", value: String(year) },
-  ...(mileage !== undefined
+  ...(mileage != null
     ? [{ label: "Пробег", value: formatMileage(mileage) }]
     : []),
   { label: "Место нахождения", value: location },
-  { label: "Цена", value: formatPrice(price) },
+  { label: "Цена", value: formattedPrice },
 ];
 
 const waText = encodeURIComponent(
-  `Здравствуйте! Интересует позиция «${title}» (${year} г.).`,
+  `Здравствуйте! Интересует позиция «${title}» (${year} г., ${location}).`,
 );
 ---
 
 <BaseLayout
   title={pageTitle}
   description={pageDescription}
-  ogImage={ogImages[0].url}
-  ogImageWidth={ogImages[0].width}
-  ogImageHeight={ogImages[0].height}
-  ogImageAlt={`${title} ${year} — фото 1`}
+  ogType="product"
+  ogImage={ogImages[0]?.url}
+  ogImageWidth={ogImages[0]?.width}
+  ogImageHeight={ogImages[0]?.height}
+  ogImageAlt={`${title} (${year} г., ${location}) — фото 1`}
+  totalLabel={totalLabel}
 >
   <script
     is:inline
@@ -175,7 +218,7 @@ const waText = encodeURIComponent(
               return (
                 <SmartImage
                   src={image}
-                  alt={`${title} — фото ${i + 1}`}
+                  alt={`${title} (${year} г., ${location}) — фото ${i + 1}`}
                   eager={i === 0}
                   widths={[640, 1024, 1600]}
                   sizes="(min-width: 1024px) 55vw, 100vw"
@@ -234,7 +277,7 @@ const waText = encodeURIComponent(
             {type}
           </span>
           <span>{year} г.</span>
-          {mileage !== null && <span>· {formatMileage(mileage)}</span>}
+          {mileage != null && <span>· {formatMileage(mileage)}</span>}
         </p>
 
         <p class="mt-2 inline-flex items-center gap-1 text-sm text-slate-600">
@@ -249,12 +292,13 @@ const waText = encodeURIComponent(
               d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
               clip-rule="evenodd"></path>
           </svg>
-          {location}
+          <span>Место нахождения: <strong class="font-medium text-slate-800">{location}</strong></span>
         </p>
 
         <p class="mt-6 text-3xl font-bold text-slate-900">
-          {formatPrice(price)}
+          {formattedPrice}
         </p>
+
         <!-- РАЗДЕЛ с КОНТАКТАМИ -->
         <div class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
           <p class="text-sm font-semibold text-slate-900">
@@ -288,7 +332,7 @@ const waText = encodeURIComponent(
               href={CONTACTS.max}
               target="_blank"
               rel="noopener"
-              class="rounded-lg bg-purple-600 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-purple-500 flex items-center justify-center gap-1"
+              class="flex items-center justify-center gap-1 rounded-lg bg-purple-600 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-purple-500"
             >
               MAX
             </a>
@@ -300,12 +344,7 @@ const waText = encodeURIComponent(
                 href={`mailto:${CONTACTS.email}`}
                 class="transition hover:text-accent-dark">{CONTACTS.email}</a
               >
-            </p>
-            <p>
-              {CONTACTS.address}
-              <br />
-              {CONTACTS.addressPenza}
-            </p>
+            </p>            
           </div>
         </div>
       </section>
@@ -387,7 +426,7 @@ const waText = encodeURIComponent(
     >
       <div class="min-w-0">
         <p class="truncate text-sm font-semibold text-slate-900">{title}</p>
-        <p class="text-sm font-bold text-accent-dark">{formatPrice(price)}</p>
+        <p class="text-sm font-bold text-accent-dark">{formattedPrice}</p>
       </div>
       <div class="flex shrink-0 gap-2">
         <a
@@ -502,6 +541,7 @@ const waText = encodeURIComponent(
         syncGallery();
       }),
     );
+
     // --- Lightbox ---
     const lightbox = document.getElementById("lightbox");
     const lightboxPhotos = Array.from(
@@ -542,7 +582,6 @@ const waText = encodeURIComponent(
         .getElementById("lightbox-next")
         ?.addEventListener("click", () => showInLightbox(current + 1));
 
-      // Клик по затемнению (не по кнопкам и не по фото) закрывает
       lightbox.addEventListener("click", (event) => {
         const target = event.target;
         if (
@@ -584,3 +623,4 @@ const waText = encodeURIComponent(
     );
   </script>
 </BaseLayout>
+

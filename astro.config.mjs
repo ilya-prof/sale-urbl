@@ -3,6 +3,6 @@ import { defineConfig } from 'astro/config';
 import sitemap from "@astrojs/sitemap";
 
 export default defineConfig({
-  site: "https://sale-urbl.ru/",
+  site: "https://sale-leasing.ru/",
   integrations: [sitemap()],
 });
