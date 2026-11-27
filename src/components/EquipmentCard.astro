@@ -5,7 +5,7 @@
  * data-type / data-search — крючки для клиентских фильтров и поиска
  * (фильтрация идёт без перезагрузки, весь HTML отдаётся сервером — важно для SEO).
  */
-import type { CollectionEntry } from "astro";
+import type { CollectionEntry } from "astro:content";
 import SmartImage from "./SmartImage.astro";
 import { formatPrice, formatMileage } from "../utils/format";
 
@@ -47,11 +47,11 @@ const searchIndex = `${title} ${location}`.toLowerCase();
     <!-- Бейдж категории и город — только с планшета, на телефоне лишние -->
     <div class="hidden items-center justify-between gap-2 sm:flex">
       <span
-        class="rounded bg-accent/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-accent-dark"
+        class="rounded bg-accent/10 px-2 py-0.5 text-sm font-medium uppercase tracking-wide text-accent-dark"
       >
         {type}
       </span>
-      <span class="inline-flex items-center gap-1 text-xs text-slate-500">
+      <span class="inline-flex items-center gap-1 text-sm text-slate-500">
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
