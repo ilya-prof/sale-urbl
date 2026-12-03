@@ -24,3 +24,5 @@ src/assets/images/
 data.json
 src/data/data.json
 public/catalog.pdf
+astro-context.xml
+repomix.config.json
