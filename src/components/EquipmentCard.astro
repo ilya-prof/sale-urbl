@@ -20,7 +20,22 @@ interface Props {
 const { item, eager = false, hidden = false } = Astro.props;
 const { title, year, location, type, images, price, mileage } = item.data;
 
-const searchIndex = `${title} ${location}`.toLowerCase();
+const hasGallery = images.length > 1;
+
+const searchIndex = [title, location]
+  .filter((v): v is string => Boolean(v))
+  .join(" ")
+  .toLowerCase();
+
+const baseMeta = [
+  year !== null ? `${year} г.` : null,
+  mileage !== null ? formatMileage(mileage) : null,
+].filter((v): v is string => Boolean(v));
+const hasBaseMeta = baseMeta.length > 0;
+
+const srLabel = [title, year !== null ? `${year} г.` : null, location]
+  .filter((v): v is string => Boolean(v))
+  .join(", ");
 ---
 
 <article
@@ -32,61 +47,144 @@ const searchIndex = `${title} ${location}`.toLowerCase();
   data-type={type}
   data-search={searchIndex}
 >
-  <div class="aspect-[4/3] overflow-hidden bg-slate-100">
-    <SmartImage
-      src={images[0]}
-      alt={`${title} — фото`}
-      eager={eager}
-      widths={[400, 640]}
-      sizes="(min-width: 1280px) 350px, (min-width: 640px) 50vw, 100vw"
-      class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.1]"
-    />
+  <div
+    class:list={[
+      "relative aspect-[4/3] overflow-hidden bg-slate-100",
+      hasGallery && "z-10",
+    ]}
+    data-slider={hasGallery ? "" : undefined}
+  >
+    {hasGallery ? (
+      <>
+        <div
+          class="flex h-full w-full snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          data-slider-track
+        >
+          {images.map((img, index) => (
+            <a
+              href={`/${item.id}/`}
+              tabindex="-1"
+              aria-hidden="true"
+              class="h-full w-full shrink-0 snap-center snap-always overflow-hidden"
+            >
+              <SmartImage
+                src={img}
+                alt={`${title} — фото ${index + 1}`}
+                eager={eager && index === 0}
+                widths={[400, 640]}
+                sizes="(min-width: 1280px) 350px, (min-width: 640px) 50vw, 100vw"
+                class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.1]"
+              />
+            </a>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          data-slider-prev
+          aria-label="Предыдущее фото"
+          class="absolute left-2 top-1/2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs transition hover:bg-black/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:opacity-0 sm:group-hover:opacity-100"
+        >
+          <svg
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="size-5"
+            aria-hidden="true"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M11.78 5.22a.75.75 0 0 1 0 1.06L8.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          data-slider-next
+          aria-label="Следующее фото"
+          class="absolute right-2 top-1/2 z-20 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-xs transition hover:bg-black/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:opacity-0 sm:group-hover:opacity-100"
+        >
+          <svg
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="size-5"
+            aria-hidden="true"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M8.22 5.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L11.94 10 8.22 6.28a.75.75 0 0 1 0-1.06Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+        </button>
+
+        <div
+          class="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex justify-center gap-1.5 px-2"
+          aria-hidden="true"
+        >
+          {images.map((_, index) => (
+            <span
+              class:list={[
+                "h-1.5 rounded-full transition-all",
+                index === 0 ? "w-4 bg-white shadow-xs" : "w-1.5 bg-white/60",
+              ]}
+              data-dot={index}
+            />
+          ))}
+        </div>
+      </>
+    ) : (
+      <SmartImage
+        src={images[0]}
+        alt={`${title} — фото`}
+        eager={eager}
+        widths={[400, 640]}
+        sizes="(min-width: 1280px) 350px, (min-width: 640px) 50vw, 100vw"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.1]"
+      />
+    )}
   </div>
 
   <div class="flex flex-1 flex-col p-3 sm:p-4">
-    <!-- Бейдж категории и город — только с планшета, на телефоне лишние -->
-    <div class="hidden items-center justify-between gap-2 sm:flex">
-      <span
-        class="rounded bg-accent/10 px-2 py-0.5 text-sm font-medium uppercase tracking-wide text-accent-dark"
-      >
-        {type}
-      </span>
-      <span class="inline-flex items-center gap-1 text-sm text-slate-500">
-        <svg
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          class="size-3.5 shrink-0"
-          aria-hidden="true"
+    <div class="mb-3">
+      <h1 class="text-2xl line-clamp-2 font-semibold leading-snug text-slate-900 transition group-hover:text-accent-dark">
+        {title}
+      </h1>
+
+      {hasBaseMeta && (
+        <p class="mt-1.5 text-xl text-slate-900">{baseMeta.join(" · ")}</p>
+      )}
+
+      {location && (
+        <p
+          class:list={[
+            "flex items-center gap-1 text-lg text-slate-500",
+            hasBaseMeta ? "mt-1" : "mt-1.5",
+          ]}
         >
-          <path
-            fill-rule="evenodd"
-            d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
-            clip-rule="evenodd"></path>
-        </svg>
-        {location}
-      </span>
+          <svg
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="size-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            <path
+              fill-rule="evenodd"
+              d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <span>{location}</span>
+        </p>
+      )}
     </div>
 
-    <h2
-      class="mt-2.5 line-clamp-2 font-semibold leading-snug text-slate-900 transition group-hover:text-accent-dark"
-    >
-      {title}
-    </h2>
-
-    <p class="mt-1.5 text-sm text-slate-500 sm:block">
-      {year && `${year} г.`}{
-        mileage !== null && ` · ${formatMileage(mileage)}`
-      }{location !== null && <span class="sm:hidden"> · {location}</span>}
-    </p>
-    <div
-      class="mt-auto flex items-end justify-between gap-2 border-t border-slate-100 pt-3"
-    >
-      <p class="text-base font-bold text-slate-900 sm:text-lg">
+    <div class="mt-auto flex items-end justify-between gap-2 border-t border-slate-100 pt-3">
+      <p class="text-2xl font-bold text-slate-900 sm:text-2xl">
         {formatPrice(price)}
       </p>
-      <span
-        class="hidden text-sm font-medium text-accent-dark opacity-0 transition group-hover:opacity-100 sm:inline"
-      >
+      <span class="hidden text-sm font-medium text-accent-dark opacity-0 transition group-hover:opacity-100 sm:inline">
         Подробнее →
       </span>
     </div>
@@ -97,6 +195,79 @@ const searchIndex = `${title} ${location}`.toLowerCase();
     href={`/${item.id}/`}
     class="absolute inset-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
   >
-    <span class="sr-only">{title}, {year}, {location}</span>
+    <span class="sr-only">{srLabel}</span>
   </a>
 </article>
+
+<script>
+  // Переключение по стрелкам (работает для всех карточек через делегирование)
+  document.addEventListener("click", (e) => {
+    const btn = (e.target as Element | null)?.closest<HTMLButtonElement>(
+      "[data-slider-prev], [data-slider-next]",
+    );
+    if (!btn) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const slider = btn.closest<HTMLElement>("[data-slider]");
+    const track = slider?.querySelector<HTMLElement>("[data-slider-track]");
+    if (!slider || !track) return;
+
+    const width = track.clientWidth;
+    if (!width) return;
+
+    const total = track.children.length;
+    const current = Math.round(track.scrollLeft / width);
+    const isNext = btn.hasAttribute("data-slider-next");
+    const nextIndex = isNext
+      ? (current + 1) % total
+      : (current - 1 + total) % total;
+
+    track.scrollTo({
+      left: nextIndex * width,
+      behavior: "smooth",
+    });
+  });
+
+  // Обновление активной точки при свайпе или прокрутке
+  const rafMap = new WeakMap<HTMLElement, number>();
+
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      const track = e.target;
+      if (
+        !(track instanceof HTMLElement) ||
+        !track.hasAttribute("data-slider-track")
+      ) {
+        return;
+      }
+
+      const prevRaf = rafMap.get(track);
+      if (prevRaf) cancelAnimationFrame(prevRaf);
+
+      const rafId = requestAnimationFrame(() => {
+        const width = track.clientWidth;
+        if (!width) return;
+
+        const activeIndex = Math.round(track.scrollLeft / width);
+        const dots = track
+          .closest("[data-slider]")
+          ?.querySelectorAll<HTMLElement>("[data-dot]");
+
+        dots?.forEach((dot, i) => {
+          const isActive = i === activeIndex;
+          dot.classList.toggle("w-4", isActive);
+          dot.classList.toggle("bg-white", isActive);
+          dot.classList.toggle("shadow-xs", isActive);
+          dot.classList.toggle("w-1.5", !isActive);
+          dot.classList.toggle("bg-white/60", !isActive);
+        });
+      });
+
+      rafMap.set(track, rafId);
+    },
+    { capture: true, passive: true },
+  );
+</script>

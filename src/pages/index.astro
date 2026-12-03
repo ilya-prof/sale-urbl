@@ -12,11 +12,16 @@ const items = (await getCollection("equipment")).sort(
   (a, b) => a.data.order - b.data.order,
 );
 
+const INITIAL_BATCH = 20;
 const countByType = (t: string) =>
   items.filter((i) => i.data.type === t).length;
 const totalLabel = `${items.length} ${pluralRu(items.length, "позиция", "позиции", "позиций")}`;
 
 const pageDescription = `Каталог техники с фото и ценами: легковой и грузовой транспорт, спецтехника, оборудование. ${totalLabel}. Звоните: ${CONTACTS.phone}`;
+
+const penzaStreet = CONTACTS.addressPenza
+  ? CONTACTS.addressPenza.replace(/^г\.\s*Пенза,\s*/i, "")
+  : "";
 
 /** Schema.org Organization — компания с контактами и филиалами для локального SEO. */
 const orgSchema = {
@@ -38,13 +43,13 @@ const orgSchema = {
       addressLocality: "Ижевск",
       streetAddress: "ул. Ворошилова, д. 2а",
     },
-    ...(CONTACTS.addressPenza
+    ...(penzaStreet
       ? [
           {
             "@type": "PostalAddress",
             addressCountry: "RU",
             addressLocality: "Пенза",
-            streetAddress: CONTACTS.addressPenza,
+            streetAddress: penzaStreet,
           },
         ]
       : []),
@@ -72,18 +77,15 @@ const orgSchema = {
     is:inline
     slot="structured-data"
     type="application/ld+json"
-    set:html={JSON.stringify(orgSchema)}
+    set:html={JSON.stringify(orgSchema).replace(/</g, "\\u003c")}
   />
-
   <!-- Фильтры + поиск (липнут под шапкой; при скролле вниз уезжает под шапку) -->
   <section
     id="catalog-toolbar"
     class="sticky top-24 z-30 border-b border-slate-200 bg-slate-50/95 backdrop-blur transition-transform duration-300 ease-out will-change-transform"
     aria-label="Фильтры каталога"
   >
-    <div
-      class="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-3 lg:px-8"
-    >
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:flex-nowrap lg:gap-3 lg:px-8">
       <!-- Телефон: категории спрятаны за кнопкой «Фильтр»; десктоп: ряд виден всегда -->
       <button
         id="filter-toggle"
@@ -92,7 +94,10 @@ const orgSchema = {
         aria-expanded="false"
         aria-controls="filter-group"
       >
-        Фильтр: <span id="filter-current" class="text-xs opacity-70">Все</span>
+        Фильтр:{" "}
+        <span id="filter-current" class="text-xs opacity-70">
+          Все
+        </span>
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -108,9 +113,7 @@ const orgSchema = {
       </button>
 
       <!-- Поиск: на телефоне в одной строке с кнопкой «Фильтр», на десктопе справа -->
-      <div
-        class="relative order-2 min-w-0 flex-1 lg:order-3 lg:ml-auto lg:w-72 lg:flex-none"
-      >
+      <div class="relative order-2 min-w-0 flex-1 lg:order-3 lg:ml-auto lg:w-72 lg:flex-none">
         <svg
           viewBox="0 0 20 20"
           fill="currentColor"
@@ -149,18 +152,16 @@ const orgSchema = {
         >
           Все <span class="text-xs opacity-60">{items.length}</span>
         </button>
-        {
-          ASSET_TYPES.map((type) => (
-            <button
-              type="button"
-              class="filter-btn shrink-0 whitespace-nowrap"
-              data-filter-type={type}
-              aria-pressed="false"
-            >
-              {type} <span class="text-xs opacity-60">{countByType(type)}</span>
-            </button>
-          ))
-        }
+        {ASSET_TYPES.map((type) => (
+          <button
+            type="button"
+            class="filter-btn shrink-0 whitespace-nowrap"
+            data-filter-type={type}
+            aria-pressed="false"
+          >
+            {type} <span class="text-xs opacity-60">{countByType(type)}</span>
+          </button>
+        ))}
       </div>
     </div>
     <p
@@ -169,6 +170,7 @@ const orgSchema = {
       role="status"
       aria-live="polite"
     >
+      Показано {Math.min(items.length, INITIAL_BATCH)} из {items.length}
     </p>
   </section>
 
@@ -178,11 +180,9 @@ const orgSchema = {
       id="catalog-grid"
       class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
     >
-      {
-        items.map((item, i) => (
-          <EquipmentCard item={item} eager={i < 4} hidden={i >= 20} />
-        ))
-      }
+      {items.map((item, i) => (
+        <EquipmentCard item={item} eager={i < 4} hidden={i >= INITIAL_BATCH} />
+      ))}
     </div>
 
     <!-- Пустой результат -->
@@ -201,153 +201,185 @@ const orgSchema = {
       id="catalog-sentinel"
       class="h-12"
       aria-hidden="true"
-      hidden={items.length <= 20}
-    >
-    </div>
+      hidden={items.length <= INITIAL_BATCH}
+    ></div>
   </section>
 
   <script>
-    const BATCH = 20; // размер порции ленивой подгрузки (= hidden у первых карточек)
+    const BATCH = 20; // размер порции ленивой подгрузки (= INITIAL_BATCH)
 
     const grid = document.getElementById("catalog-grid");
-    const cards = Array.from(grid.querySelectorAll("[data-card]"));
-    const filterButtons = Array.from(
-      document.querySelectorAll("[data-filter-type]"),
-    );
-    const searchInput = document.getElementById("catalog-search");
+    const searchInput = document.getElementById(
+      "catalog-search",
+    ) as HTMLInputElement | null;
     const countOutput = document.getElementById("catalog-count");
     const sentinel = document.getElementById("catalog-sentinel");
     const emptyState = document.getElementById("catalog-empty");
     const filterToggle = document.getElementById("filter-toggle");
     const filterGroup = document.getElementById("filter-group");
     const filterCurrent = document.getElementById("filter-current");
-    const filterIcon = filterToggle.querySelector("svg");
-
-    /** Открыть/закрыть панель категорий на телефоне. */
-    function setFilterOpen(open) {
-      filterGroup.dataset.open = String(open);
-      filterToggle.setAttribute("aria-expanded", String(open));
-      filterIcon.classList.toggle("rotate-180", open);
-    }
-
-    filterToggle.addEventListener("click", () => {
-      setFilterOpen(filterGroup.dataset.open !== "true");
-    });
-
-    let activeType = "all";
-    let query = "";
-    let shown = BATCH; // сколько карточек текущего набора показано
-
-    function matches(card) {
-      const byType = activeType === "all" || card.dataset.type === activeType;
-      const byQuery = query === "" || card.dataset.search.includes(query);
-      return byType && byQuery;
-    }
-
-    function render() {
-      let total = 0;
-      for (const card of cards) {
-        if (matches(card)) {
-          card.classList.toggle("hidden", total >= shown);
-          total += 1;
-        } else {
-          card.classList.add("hidden");
-        }
-      }
-      countOutput.textContent = `Показано ${Math.min(total, shown)} из ${total}`;
-      emptyState.classList.toggle("hidden", total !== 0);
-      const rest = Math.max(0, total - shown);
-      sentinel.hidden = rest === 0;
-    }
-
-    filterButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        activeType = button.dataset.filterType;
-        shown = BATCH;
-        filterButtons.forEach((b) =>
-          b.setAttribute("aria-pressed", String(b === button)),
-        );
-        filterCurrent.textContent = activeType === "all" ? "Все" : activeType;
-        setFilterOpen(false); // на телефоне сворачиваем панель после выбора
-        render();
-      });
-    });
-
-    let debounce;
-    searchInput.addEventListener("input", () => {
-      clearTimeout(debounce);
-      debounce = setTimeout(() => {
-        query = searchInput.value.trim().toLowerCase();
-        shown = BATCH;
-        render();
-      }, 150);
-    });
-
-    // Скрытие фильтра при скролле вниз — чтобы не закрывать карточки.
     const toolbar = document.getElementById("catalog-toolbar");
-    let lastScrollY = 0;
-    let toolbarVisible = true;
-    const HIDE_THRESHOLD = 60; // px
 
-    function updateToolbar() {
-      const currentScrollY = window.scrollY;
-      const scrollingDown = currentScrollY > lastScrollY + HIDE_THRESHOLD;
-      const scrollingUp = lastScrollY > currentScrollY + HIDE_THRESHOLD;
-      const atTop = currentScrollY <= 0;
+    if (
+      grid &&
+      searchInput &&
+      countOutput &&
+      sentinel &&
+      emptyState &&
+      filterToggle &&
+      filterGroup &&
+      filterCurrent
+    ) {
+      const cards = Array.from(
+        grid.querySelectorAll<HTMLElement>("[data-card]"),
+      );
+      const filterButtons = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-filter-type]"),
+      );
+      const filterIcon = filterToggle.querySelector("svg");
 
-      if (atTop) {
-        if (!toolbarVisible) {
+      /** Открыть/закрыть панель категорий на телефоне. */
+      const setFilterOpen = (open: boolean) => {
+        filterGroup.dataset.open = String(open);
+        filterToggle.setAttribute("aria-expanded", String(open));
+        filterIcon?.classList.toggle("rotate-180", open);
+      };
+
+      filterToggle.addEventListener("click", () => {
+        setFilterOpen(filterGroup.dataset.open !== "true");
+      });
+
+      let activeType = "all";
+      let query = "";
+      let shown = BATCH; // сколько карточек текущего набора показано
+
+      const matches = (card: HTMLElement): boolean => {
+        const byType = activeType === "all" || card.dataset.type === activeType;
+        const searchText = card.dataset.search ?? "";
+        const byQuery = query === "" || searchText.includes(query);
+        return byType && byQuery;
+      };
+
+      const render = () => {
+        let total = 0;
+        for (const card of cards) {
+          if (matches(card)) {
+            card.classList.toggle("hidden", total >= shown);
+            total += 1;
+          } else {
+            card.classList.add("hidden");
+          }
+        }
+        countOutput.textContent = `Показано ${Math.min(total, shown)} из ${total}`;
+        emptyState.classList.toggle("hidden", total !== 0);
+        const rest = Math.max(0, total - shown);
+        sentinel.hidden = rest === 0;
+      };
+
+      filterButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          activeType = button.dataset.filterType ?? "all";
+          shown = BATCH;
+          filterButtons.forEach((b) =>
+            b.setAttribute("aria-pressed", String(b === button)),
+          );
+          filterCurrent.textContent = activeType === "all" ? "Все" : activeType;
+          setFilterOpen(false); // на телефоне сворачиваем панель после выбора
+          render();
+        });
+      });
+
+      let debounce: ReturnType<typeof setTimeout> | undefined;
+      searchInput.addEventListener("input", () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => {
+          query = searchInput.value.trim().toLowerCase();
+          shown = BATCH;
+          render();
+        }, 150);
+      });
+
+      // Скрытие фильтра при скролле вниз — чтобы не закрывать карточки.
+      let anchorScrollY = Math.max(0, window.scrollY);
+      let lastScrollY = anchorScrollY;
+      let toolbarVisible = true;
+      const HIDE_THRESHOLD = 60; // px
+
+      const updateToolbar = () => {
+        if (!toolbar) return;
+        const currentScrollY = Math.max(0, window.scrollY);
+
+        if (currentScrollY <= 0) {
+          anchorScrollY = 0;
+          lastScrollY = 0;
+          if (!toolbarVisible) {
+            toolbarVisible = true;
+            toolbar.style.transform = "";
+          }
+          return;
+        }
+
+        // При смене направления прокрутки переносим опорную точку
+        if (
+          (currentScrollY > lastScrollY && anchorScrollY > lastScrollY) ||
+          (currentScrollY < lastScrollY && anchorScrollY < lastScrollY)
+        ) {
+          anchorScrollY = lastScrollY;
+        }
+
+        const deltaFromAnchor = currentScrollY - anchorScrollY;
+
+        if (deltaFromAnchor > HIDE_THRESHOLD && toolbarVisible) {
+          toolbarVisible = false;
+          toolbar.style.transform = "translateY(-100%)";
+          anchorScrollY = currentScrollY;
+        } else if (deltaFromAnchor < -HIDE_THRESHOLD && !toolbarVisible) {
           toolbarVisible = true;
           toolbar.style.transform = "";
+          anchorScrollY = currentScrollY;
         }
-      } else if (scrollingDown && toolbarVisible) {
-        toolbarVisible = false;
-        toolbar.style.transform = "translateY(-100%)";
-      } else if (scrollingUp && !toolbarVisible) {
-        toolbarVisible = true;
-        toolbar.style.transform = "";
-      }
-      lastScrollY = currentScrollY;
-    }
 
-    let scrollTicking = false;
-    window.addEventListener(
-      "scroll",
-      () => {
-        if (!scrollTicking) {
-          requestAnimationFrame(() => {
-            updateToolbar();
-            scrollTicking = false;
-          });
-          scrollTicking = true;
-        }
-      },
-      { passive: true },
-    );
+        lastScrollY = currentScrollY;
+      };
 
-    // Ленивая подгрузка: когда сентинел приближается к видимой области
-    // (с запасом 400px), открываем следующую порцию карточек.
-    function loadMore() {
-      shown += BATCH;
+      let scrollTicking = false;
+      window.addEventListener(
+        "scroll",
+        () => {
+          if (!scrollTicking) {
+            requestAnimationFrame(() => {
+              updateToolbar();
+              scrollTicking = false;
+            });
+            scrollTicking = true;
+          }
+        },
+        { passive: true },
+      );
+
+      // Ленивая подгрузка: когда сентинел приближается к видимой области
+      // (с запасом 400px), открываем следующую порцию карточек.
+      const loadMore = () => {
+        shown += BATCH;
+        render();
+        requestAnimationFrame(() => {
+          if (
+            !sentinel.hidden &&
+            sentinel.getBoundingClientRect().top < window.innerHeight + 400
+          ) {
+            loadMore();
+          }
+        });
+      };
+
+      new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) loadMore();
+        },
+        { rootMargin: "400px 0px" },
+      ).observe(sentinel);
+
       render();
-      requestAnimationFrame(() => {
-        if (
-          !sentinel.hidden &&
-          sentinel.getBoundingClientRect().top < window.innerHeight + 400
-        ) {
-          loadMore();
-        }
-      });
     }
-
-    new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { rootMargin: "400px 0px" },
-    ).observe(sentinel);
-
-    render();
   </script>
 </BaseLayout>
-

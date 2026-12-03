@@ -1,5 +1,5 @@
-import { defineCollection, z } from 'astro:content';
-import { jsonArray } from './loaders/json-collection';
+import { defineCollection, z } from "astro:content";
+import { jsonArray } from "./loaders/json-collection";
 
 /**
  * Категории техники. Используются в схеме (enum) и для построения
@@ -18,20 +18,49 @@ export const ASSET_TYPES = [
 
 /** Транслитерация кириллицы — чтобы URL были человекочитаемыми. */
 const TRANSLIT: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
-  и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r',
-  с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh',
-  щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "g",
+  д: "d",
+  е: "e",
+  ё: "e",
+  ж: "zh",
+  з: "z",
+  и: "i",
+  й: "y",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "h",
+  ц: "c",
+  ч: "ch",
+  ш: "sh",
+  щ: "sch",
+  ъ: "",
+  ы: "y",
+  ь: "",
+  э: "e",
+  ю: "yu",
+  я: "ya",
 };
 
 function slugify(input: string): string {
   return input
     .toLowerCase()
-    .split('')
+    .split("")
     .map((ch) => TRANSLIT[ch] ?? ch)
-    .join('')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .join("")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 /**
@@ -47,7 +76,7 @@ function slugify(input: string): string {
 const equipment = defineCollection({
   loader: jsonArray("./src/data/data.json", (data) => {
     const source =
-      (typeof data?.slug === "string" && data.slug) ||
+      (typeof data?.slug === "string" && data.slug.trim()) ||
       (typeof data?.title === "string" && data.title) ||
       "";
     return slugify(source);
@@ -63,7 +92,7 @@ const equipment = defineCollection({
     /** Наименование. */
     title: z.string().min(1),
     /** Явный slug (URL); иначе генерируется из title. */
-    slug: z.string().optional(),
+    slug: z.string().min(1).nullable().optional(),
     /** Категория — используется фильтрами каталога. */
     type: z.enum(ASSET_TYPES),
     /** Год выпуска. */
@@ -82,12 +111,12 @@ const equipment = defineCollection({
      * Нормализуется к массиву; первое фото — главное.
      */
     images: z
-      .union([z.string(), z.array(z.string()).min(1)])
+      .union([z.string().min(1), z.array(z.string().min(1)).min(1)])
       .transform((v) => (Array.isArray(v) ? v : [v])),
     /** Описание (абзацы разделяются пустой строкой «\n\n»). */
     description: z.string().min(1).nullable(),
     /** Цена: число или готовая строка («12 500 000 ₽»). Нет — «по запросу». */
-    price: z.union([z.string(), z.number()]).optional(),
+    price: z.union([z.string(), z.number()]).nullable().optional(),
   }),
 });
 

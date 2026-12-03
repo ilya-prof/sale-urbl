@@ -17,10 +17,10 @@ interface Props {
   /** Что на картинке — для доступности (og:image:alt). */
   ogImageAlt?: string;
   /**
-    * true — служебная страница: рендерим noindex и НЕ рендерим canonical
-    * (canonical + noindex на одной странице конфликтуют, Google может
-    * проигнорировать noindex).
-    */
+   * true — служебная страница: рендерим noindex и НЕ рендерим canonical
+   * (canonical + noindex на одной странице конфликтуют, Google может
+   * проигнорировать noindex).
+   */
   noindex?: boolean;
   /** Строка с количеством позиций: "100 позиций" и т.д. */
   totalLabel?: string;
@@ -44,12 +44,15 @@ const canonical =
     ? new URL(Astro.url.pathname, Astro.site).href
     : undefined;
 
-const ogImageType = ogImage
-  ? ogImage.endsWith(".png")
+const ogImagePath = ogImage ? ogImage.split(/[?#]/)[0].toLowerCase() : "";
+const ogImageType = ogImagePath
+  ? ogImagePath.endsWith(".png")
     ? "image/png"
-    : ogImage.endsWith(".jpg") || ogImage.endsWith(".jpeg")
+    : ogImagePath.endsWith(".jpg") || ogImagePath.endsWith(".jpeg")
       ? "image/jpeg"
-      : "image/webp"
+      : ogImagePath.endsWith(".avif")
+        ? "image/avif"
+        : "image/webp"
   : undefined;
 ---
 
@@ -71,12 +74,12 @@ const ogImageType = ogImage
     {canonical && <meta property="og:url" content={canonical} />}
     {ogImage && <meta property="og:image" content={ogImage} />}
     {ogImageType && <meta property="og:image:type" content={ogImageType} />}
-    {ogImageWidth && <meta property="og:image:width" content={String(ogImageWidth)} />}
-    {
-      ogImageHeight && (
-        <meta property="og:image:height" content={String(ogImageHeight)} />
-      )
-    }
+    {ogImageWidth && (
+      <meta property="og:image:width" content={String(ogImageWidth)} />
+    )}
+    {ogImageHeight && (
+      <meta property="og:image:height" content={String(ogImageHeight)} />
+    )}
     {ogImageAlt && <meta property="og:image:alt" content={ogImageAlt} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
@@ -87,37 +90,84 @@ const ogImageType = ogImage
 
     <!-- Yandex.Metrika counter -->
     <script is:inline type="text/javascript">
-      (function(m,e,t,r,i,k,a){
-        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
-        m[i].l=1*new Date();
-        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
-        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-      })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=114184820', 'ym');
+      (function (m, e, t, r, i, k, a) {
+        m[i] =
+          m[i] ||
+          function () {
+            (m[i].a = m[i].a || []).push(arguments);
+          };
+        m[i].l = 1 * new Date();
+        for (var j = 0; j < document.scripts.length; j++) {
+          if (document.scripts[j].src === r) {
+            return;
+          }
+        }
+        ((k = e.createElement(t)),
+          (a = e.getElementsByTagName(t)[0]),
+          (k.async = 1),
+          (k.src = r),
+          a.parentNode.insertBefore(k, a));
+      })(
+        window,
+        document,
+        "script",
+        "https://mc.yandex.ru/metrika/tag.js?id=114184820",
+        "ym",
+      );
 
-      ym(114184820, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+      ym(114184820, "init", {
+        ssr: true,
+        webvisor: true,
+        clickmap: true,
+        ecommerce: "dataLayer",
+        referrer: document.referrer,
+        url: location.href,
+        accurateTrackBounce: true,
+        trackLinks: true,
+      });
     </script>
-    <noscript><div><img src="https://mc.yandex.ru/watch/114184820" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+    <noscript>
+      <div>
+        <img
+          src="https://mc.yandex.ru/watch/114184820"
+          style="position:absolute; left:-9999px;"
+          alt=""
+        />
+      </div>
+    </noscript>
     <!-- /Yandex.Metrika counter -->
   </head>
 
   <body class="flex min-h-full flex-col">
     <!-- Шапка -->
-    <header
-      class="sticky top-0 z-50 border-b border-slate-800 bg-slate-900 text-white"
-    >
-      <div
-        class="mx-auto flex h-24 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
-      >
+    <header class="sticky top-0 z-50 border-b border-slate-800 bg-slate-900 text-white">
+      <div class="mx-auto flex h-24 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <a href="/" class="flex items-center gap-2.5 font-semibold">
-          <img src={logoImage.src} alt={CONTACTS.company} style="width: 72px;" />
+          <img
+            src={logoImage.src}
+            alt={CONTACTS.company}
+            width={logoImage.width}
+            height={logoImage.height}
+            class="h-auto w-[72px]"
+          />
         </a>
         <!-- Заголовок каталога в шапке -->
         <div class="hidden items-center justify-center text-sm text-slate-300 md:flex md:text-base lg:text-lg">
           <slot name="catalog-header">
-            <a href="/" class="flex flex-col text-white transition hover:border-accent hover:text-accent">
-              <span class="font-semibold uppercase">{totalLabel}</span>
-              <span class="font-semibold uppercase">легковой и грузовой транспорт, спецтехника, оборудование</span>
-              <span class="font-semibold text-xs uppercase">Продажа от собственника физлицам, юрлицам и ИП. Возможна покупка в лизинг</span>
+            <a
+              href="/"
+              class="flex flex-col text-white transition hover:border-accent hover:text-accent"
+            >
+              {totalLabel && (
+                <span class="font-semibold uppercase">{totalLabel}</span>
+              )}
+              <span class="font-semibold uppercase">
+                легковой и грузовой транспорт, спецтехника, оборудование
+              </span>
+              <span class="font-semibold text-xs uppercase">
+                Продажа от собственника физлицам, юрлицам и ИП. Возможна покупка
+                в лизинг
+              </span>
             </a>
           </slot>
         </div>
@@ -134,12 +184,8 @@ const ogImageType = ogImage
               class="size-4 shrink-0"
               aria-hidden="true"
             >
-              <path
-                d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"
-              ></path>
-              <path
-                d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"
-              ></path>
+              <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"></path>
+              <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"></path>
             </svg>
             <span class="hidden md:inline">Каталог PDF</span>
           </a>
@@ -158,7 +204,8 @@ const ogImageType = ogImage
               <path
                 fill-rule="evenodd"
                 d="M2 3a1 1 0 0 1 1-1h2.153a1 1 0 0 1 .986.836l.74 3.703a1 1 0 0 1-.54 1.119l-1.548.773a11.037 11.037 0 0 0 6.105 6.105l.774-1.548a1 1 0 0 1 1.119-.54l3.703.74a1 1 0 0 1 .836.986V17a1 1 0 0 1-1 1h-2C7.82 18 2 12.18 2 5V3Z"
-                clip-rule="evenodd"></path>
+                clip-rule="evenodd"
+              ></path>
             </svg>
             <span class="hidden md:inline">{CONTACTS.phone}</span>
           </a>
@@ -173,11 +220,15 @@ const ogImageType = ogImage
 
     <!-- Подвал -->
     <footer id="contacts-footer" class="bg-slate-900 text-slate-300">
-      <div
-        class="mx-auto grid max-w-7xl gap-10 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8"
-      >
+      <div class="mx-auto grid max-w-7xl gap-10 px-4 py-6 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
         <div class="mx-auto flex flex-col items-center text-center">
-          <img src={logoImage.src} alt={CONTACTS.company} style="width: 100px;" />
+          <img
+            src={logoImage.src}
+            alt={CONTACTS.company}
+            width={logoImage.width}
+            height={logoImage.height}
+            class="h-auto w-[100px]"
+          />
           <p class="mt-2 text-sm leading-relaxed text-slate-400">
             {CONTACTS.tagline}
           </p>
@@ -189,15 +240,17 @@ const ogImageType = ogImage
           </p>
           <ul class="mt-3 space-y-2">
             <li>
-              <a href={CONTACTS.phoneHref} class="transition hover:text-accent"
-                >{CONTACTS.phone}</a
-              >
+              <a href={CONTACTS.phoneHref} class="transition hover:text-accent">
+                {CONTACTS.phone}
+              </a>
             </li>
             <li>
               <a
                 href={`mailto:${CONTACTS.email}`}
-                class="transition hover:text-accent">{CONTACTS.email}</a
+                class="transition hover:text-accent"
               >
+                {CONTACTS.email}
+              </a>
             </li>
           </ul>
         </div>
@@ -210,23 +263,32 @@ const ogImageType = ogImage
             <li>
               <a
                 href={CONTACTS.whatsapp}
+                target="_blank"
+                rel="noopener"
                 class="transition hover:text-accent"
-                rel="noopener">WhatsApp</a
               >
+                WhatsApp
+              </a>
             </li>
             <li>
               <a
                 href={CONTACTS.telegram}
+                target="_blank"
+                rel="noopener"
                 class="transition hover:text-accent"
-                rel="noopener">Telegram</a
               >
+                Telegram
+              </a>
             </li>
             <li>
               <a
                 href={CONTACTS.max}
+                target="_blank"
+                rel="noopener"
                 class="transition hover:text-accent"
-                rel="noopener">MAX</a
               >
+                MAX
+              </a>
             </li>
           </ul>
         </div>
@@ -237,21 +299,21 @@ const ogImageType = ogImage
           </p>
           <ul class="mt-3 space-y-2">
             <li>
-              <a href="/" class="transition hover:text-accent">Всё имущество</a>
+              <a href="/" class="transition hover:text-accent">
+                Всё имущество
+              </a>
             </li>
           </ul>
         </div>
       </div>
 
       <div class="border-t border-slate-800">
-        <p
-          class="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 sm:px-6 lg:px-8"
-        >
+        <p class="mx-auto max-w-7xl px-4 py-5 text-xs text-slate-500 sm:px-6 lg:px-8">
           © {new Date().getFullYear()}
-          &nbsp;Продажа - Лизинг. Информация на сайте не является публичной офертой.
+          &nbsp;Продажа - Лизинг. Информация на сайте не является публичной
+          офертой.
         </p>
       </div>
     </footer>
   </body>
 </html>
-

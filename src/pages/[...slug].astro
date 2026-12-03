@@ -35,11 +35,24 @@ const allItems = await getCollection("equipment");
 const totalLabel = `${allItems.length} ${pluralRu(allItems.length, "позиция", "позиции", "позиций")}`;
 
 const formattedPrice = formatPrice(price);
-const pageTitle = `${title} (${year} г.) — ${location} | ${CONTACTS.company}`;
+const yearLabel = year !== null ? `${year} г.` : null;
+const titleWithYear = yearLabel ? `${title} (${yearLabel})` : title;
+const pageTitle = `${[titleWithYear, location].filter(Boolean).join(" — ")} | ${CONTACTS.company}`;
 
 // Плотный SEO-description с ценой, городом, годом и кратким описанием
 const rawExcerpt = excerpt(description, 110);
-const pageDescription = `${title}, ${year} г.в. Цена: ${formattedPrice}. Место нахождения: ${location}. ${rawExcerpt}`.trim();
+const headline = [title, year !== null ? `${year} г.в.` : null]
+  .filter(Boolean)
+  .join(", ");
+const pageDescription = [
+  `${headline}.`,
+  `Цена: ${formattedPrice}.`,
+  location ? `Место нахождения: ${location}.` : null,
+  rawExcerpt || null,
+]
+  .filter(Boolean)
+  .join(" ")
+  .trim();
 
 const site = Astro.site;
 const canonicalUrl = site ? new URL(`/${item.id}/`, site).href : `/${item.id}/`;
@@ -59,15 +72,22 @@ async function ogImageData(path: string): Promise<{
   if (!resolved) {
     return { url: site ? new URL(path, site).href : path };
   }
+  const targetWidth = Math.min(1200, resolved.width);
   const meta = await getImage({
     src: resolved,
     format: "webp",
-    width: 1200,
+    width: targetWidth,
   });
+  const attrWidth = Number(meta.attributes.width);
+  const attrHeight = Number(meta.attributes.height);
   return {
     url: site ? new URL(meta.src, site).href : meta.src,
-    width: 1200,
-    height: Math.round((1200 * resolved.height) / resolved.width),
+    width:
+      Number.isFinite(attrWidth) && attrWidth > 0 ? attrWidth : targetWidth,
+    height:
+      Number.isFinite(attrHeight) && attrHeight > 0
+        ? attrHeight
+        : Math.round((targetWidth * resolved.height) / resolved.width),
   };
 }
 
@@ -76,38 +96,50 @@ const absoluteImages = ogImages.map((img) => img.url);
 
 const priceNumber = parsePriceNumber(price);
 
+const additionalProperties = [
+  ...(location
+    ? [
+        {
+          "@type": "PropertyValue",
+          name: "Место нахождения",
+          value: location,
+        },
+      ]
+    : []),
+  ...(year !== null
+    ? [
+        {
+          "@type": "PropertyValue",
+          name: "Год выпуска",
+          value: String(year),
+        },
+      ]
+    : []),
+  ...(mileage != null
+    ? [
+        {
+          "@type": "PropertyValue",
+          name: "Пробег",
+          value: formatMileage(mileage),
+        },
+      ]
+    : []),
+];
+
 /** Schema.org Product — с городом нахождения, состоянием б/у и характеристиками. */
 const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
-  name: `${title} (${year} г.)`,
+  name: titleWithYear,
   sku: item.id,
   description: pageDescription,
   category: type,
   image: absoluteImages,
-  productionDate: String(year),
+  ...(year !== null && { productionDate: String(year) }),
   itemCondition: "https://schema.org/UsedCondition",
-  additionalProperty: [
-    {
-      "@type": "PropertyValue",
-      name: "Место нахождения",
-      value: location,
-    },
-    {
-      "@type": "PropertyValue",
-      name: "Год выпуска",
-      value: String(year),
-    },
-    ...(mileage != null
-      ? [
-          {
-            "@type": "PropertyValue",
-            name: "Пробег",
-            value: formatMileage(mileage),
-          },
-        ]
-      : []),
-  ],
+  ...(additionalProperties.length > 0 && {
+    additionalProperty: additionalProperties,
+  }),
   ...(priceNumber !== null && {
     offers: {
       "@type": "Offer",
@@ -116,15 +148,17 @@ const productSchema = {
       priceCurrency: "RUB",
       availability: "https://schema.org/InStock",
       itemCondition: "https://schema.org/UsedCondition",
-      availableAtOrFrom: {
-        "@type": "Place",
-        name: location,
-        address: {
-          "@type": "PostalAddress",
-          addressCountry: "RU",
-          addressLocality: location,
+      ...(location && {
+        availableAtOrFrom: {
+          "@type": "Place",
+          name: location,
+          address: {
+            "@type": "PostalAddress",
+            addressCountry: "RU",
+            addressLocality: location,
+          },
         },
-      },
+      }),
       seller: {
         "@type": "Organization",
         name: CONTACTS.company,
@@ -152,7 +186,7 @@ const breadcrumbSchema = {
     {
       "@type": "ListItem",
       position: 3,
-      name: `${title} (${year} г.)`,
+      name: titleWithYear,
       item: canonicalUrl,
     },
   ],
@@ -161,16 +195,26 @@ const breadcrumbSchema = {
 /** Таблица характеристик (вкладка «Характеристики»). */
 const specs = [
   { label: "Категория", value: type },
-  { label: "Год выпуска", value: String(year) },
+  ...(year !== null ? [{ label: "Год выпуска", value: String(year) }] : []),
   ...(mileage != null
     ? [{ label: "Пробег", value: formatMileage(mileage) }]
     : []),
-  { label: "Место нахождения", value: location },
+  ...(location ? [{ label: "Место нахождения", value: location }] : []),
   { label: "Цена", value: formattedPrice },
 ];
 
+const paragraphs = (description ?? "")
+  .replace(/\r\n/g, "\n")
+  .split(/\n{2,}/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+const hasDescription = paragraphs.length > 0;
+
+const metaDetails = [yearLabel, location].filter(Boolean).join(", ");
+const imageContext = metaDetails ? ` (${metaDetails})` : "";
+
 const waText = encodeURIComponent(
-  `Здравствуйте! Интересует позиция «${title}» (${year} г., ${location}).`,
+  `Здравствуйте! Интересует позиция «${title}»${imageContext}.`,
 );
 ---
 
@@ -181,44 +225,57 @@ const waText = encodeURIComponent(
   ogImage={ogImages[0]?.url}
   ogImageWidth={ogImages[0]?.width}
   ogImageHeight={ogImages[0]?.height}
-  ogImageAlt={`${title} (${year} г., ${location}) — фото 1`}
+  ogImageAlt={`${title}${imageContext} — фото 1`}
   totalLabel={totalLabel}
 >
   <script
     is:inline
     slot="structured-data"
     type="application/ld+json"
-    set:html={JSON.stringify([productSchema, breadcrumbSchema])}
+    set:html={JSON.stringify([productSchema, breadcrumbSchema]).replace(
+      /</g,
+      "\\u003c",
+    )}
   />
-
   <article class="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8 lg:pb-12">
     <!-- Хлебные крошки -->
     <nav aria-label="Хлебные крошки">
       <ol class="flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
         <li>
-          <a href="/" class="transition hover:text-accent-dark">Каталог</a>
+          <a href="/" class="transition hover:text-accent-dark">
+            Каталог
+          </a>
         </li>
-        <li aria-hidden="true" class="text-slate-300">/</li>
+        <li aria-hidden="true" class="text-slate-300">
+          /
+        </li>
         <li>{type}</li>
-        <li aria-hidden="true" class="text-slate-300">/</li>
-        <li aria-current="page" class="font-medium text-slate-700">{title}</li>
+        <li aria-hidden="true" class="text-slate-300">
+          /
+        </li>
+        <li aria-current="page" class="font-medium text-slate-700">
+          {title}
+        </li>
       </ol>
     </nav>
 
     <div class="mt-6 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
       <!-- Галерея -->
       <section aria-label="Фотографии">
-        <div
-          id="gallery-main"
-          class="group relative cursor-zoom-in overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
-        >
-          {
-            images.map((image, i) => {
+        <div class="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+          <div
+            id="gallery-main"
+            role="button"
+            tabindex="0"
+            aria-label="Увеличить фотографию"
+            class="cursor-zoom-in touch-pan-y focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {images.map((image, i) => {
               const imgClass = `aspect-[4/3] w-full object-cover${i > 0 ? " hidden" : ""}`;
               return (
                 <SmartImage
                   src={image}
-                  alt={`${title} (${year} г., ${location}) — фото ${i + 1}`}
+                  alt={`${title}${imageContext} — фото ${i + 1}`}
                   eager={i === 0}
                   widths={[640, 1024, 1600]}
                   sizes="(min-width: 1024px) 55vw, 100vw"
@@ -226,78 +283,108 @@ const waText = encodeURIComponent(
                   data-photo={i}
                 />
               );
-            })
-          }
-          <span
-            class="pointer-events-none absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-3 py-1 text-xs font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100"
-          >
-            Увеличить
-          </span>
+            })}
+            <span class="pointer-events-none absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-3 py-1 text-xs font-medium text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
+              Увеличить
+            </span>
+          </div>
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                id="gallery-prev"
+                aria-label="Предыдущее фото"
+                class="absolute left-3 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-slate-900/60 p-2 text-white backdrop-blur-sm transition hover:bg-slate-900/80 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:opacity-0 sm:group-hover:opacity-100"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+                  <path
+                    fill-rule="evenodd"
+                    d="M12.78 5.22a.75.75 0 0 1 0 1.06L9.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06L6.22 10.53a.75.75 0 0 1 0-1.06l5.5-5.25a.75.75 0 0 1 1.06 0Z"
+                    clip-rule="evenodd"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="gallery-next"
+                aria-label="Следующее фото"
+                class="absolute right-3 top-1/2 z-10 -translate-y-1/2 cursor-pointer rounded-full bg-slate-900/60 p-2 text-white backdrop-blur-sm transition hover:bg-slate-900/80 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white sm:opacity-0 sm:group-hover:opacity-100"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+                  <path
+                    fill-rule="evenodd"
+                    d="M7.22 14.78a.75.75 0 0 1 0-1.06L10.94 10 7.22 6.28a.75.75 0 0 1 1.06-1.06l5.5 5.25a.75.75 0 0 1 0 1.06l-5.5 5.25a.75.75 0 0 1-1.06 0Z"
+                    clip-rule="evenodd"
+                  />
+                </svg>
+              </button>
+            </>
+          )}
         </div>
 
-        {
-          images.length > 1 && (
-            <div class="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-6">
-              {images.map((image, i) => (
-                <button
-                  type="button"
-                  data-thumb={i}
-                  aria-pressed={i === 0 ? "true" : "false"}
-                  aria-label={`Фото ${i + 1}`}
-                  class="cursor-pointer overflow-hidden rounded-lg border-2 border-transparent transition aria-pressed:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <SmartImage
-                    src={image}
-                    alt=""
-                    widths={[160, 320]}
-                    sizes="140px"
-                    class="aspect-[4/3] w-full object-cover"
-                  />
-                </button>
-              ))}
-            </div>
-          )
-        }
+        {images.length > 1 && (
+          <div class="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-6">
+            {images.map((image, i) => (
+              <button
+                type="button"
+                data-thumb={i}
+                aria-pressed={i === 0 ? "true" : "false"}
+                aria-label={`Фото ${i + 1}`}
+                class="cursor-pointer overflow-hidden rounded-lg border-2 border-transparent transition aria-pressed:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <SmartImage
+                  src={image}
+                  alt=""
+                  widths={[160, 320]}
+                  sizes="140px"
+                  class="aspect-[4/3] w-full object-cover"
+                />
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       <!-- Инфо + контакты из глобального конфига -->
       <section aria-label="Информация о товаре">
-        <h1
-          class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
-        >
+        <h1 class="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
           {title}
         </h1>
 
-        <p
-          class="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500"
-        >
-          <span
-            class="rounded bg-accent/10 px-2 py-0.5 text-sm font-medium uppercase tracking-wide text-accent-dark"
-          >
-            {type}
-          </span>
-          <span>{year} г.</span>
-          {mileage != null && <span>· {formatMileage(mileage)}</span>}
+        <p class="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xl text-slate-900">
+          {yearLabel && <span>{yearLabel}</span>}
+          {mileage != null && (
+            <span>
+              {yearLabel
+                ? `· ${formatMileage(mileage)}`
+                : formatMileage(mileage)}
+            </span>
+          )}
         </p>
 
-        <p class="mt-2 inline-flex items-center gap-1 text-sm text-slate-600">
-          <svg
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            class="size-4 shrink-0 text-slate-400"
-            aria-hidden="true"
-          >
-            <path
-              fill-rule="evenodd"
-              d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
-              clip-rule="evenodd"></path>
-          </svg>
-          <span>Место нахождения: <strong class="font-medium text-slate-800">{location}</strong></span>
-        </p>
+        {location && (
+          <p class="mt-2 inline-flex items-center gap-1 text-lg text-slate-900">
+            <svg
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              class="size-4 shrink-0 text-slate-400"
+              aria-hidden="true"
+            >
+              <path
+                fill-rule="evenodd"
+                d="m9.69 18.933.003.001a.75.75 0 0 0 .614 0l.003-.001.018-.008a5.741 5.741 0 0 0 .281-.14c.186-.096.446-.24.757-.433.62-.384 1.445-.966 2.274-1.765C15.302 14.988 17 12.493 17 9A7 7 0 1 0 3 9c0 3.492 1.698 5.988 3.355 7.584a13.731 13.731 0 0 0 2.273 1.765 11.842 11.842 0 0 0 1.043.577l.019.008ZM10 11.25a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5Z"
+                clip-rule="evenodd"
+              />
+            </svg>
+            <span>
+              Место нахождения:{" "}
+              <strong class="font-medium text-slate-800">{location}</strong>
+            </span>
+          </p>
+        )}
 
-        <p class="mt-6 text-3xl font-bold text-slate-900">
-          {formattedPrice}
-        </p>
+        <p class="mt-6 text-3xl font-bold text-slate-900">{formattedPrice}</p>
 
         <!-- РАЗДЕЛ с КОНТАКТАМИ -->
         <div class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
@@ -342,9 +429,11 @@ const waText = encodeURIComponent(
             <p>
               <a
                 href={`mailto:${CONTACTS.email}`}
-                class="transition hover:text-accent-dark">{CONTACTS.email}</a
+                class="transition hover:text-accent-dark"
               >
-            </p>            
+                {CONTACTS.email}
+              </a>
+            </p>
           </div>
         </div>
       </section>
@@ -357,60 +446,66 @@ const waText = encodeURIComponent(
         aria-label="Информация о товаре"
         class="flex gap-1 border-b border-slate-200"
       >
+        {hasDescription && (
+          <button
+            type="button"
+            role="tab"
+            id="tab-description"
+            aria-selected="true"
+            aria-controls="panel-description"
+            tabindex="0"
+            class="tab-btn"
+          >
+            Описание
+          </button>
+        )}
         <button
-          role="tab"
-          id="tab-description"
-          aria-selected="true"
-          aria-controls="panel-description"
-          tabindex="0"
-          class="tab-btn"
-        >
-          Описание
-        </button>
-        <button
+          type="button"
           role="tab"
           id="tab-specs"
-          aria-selected="false"
+          aria-selected={hasDescription ? "false" : "true"}
           aria-controls="panel-specs"
-          tabindex="-1"
+          tabindex={hasDescription ? -1 : 0}
           class="tab-btn"
         >
           Характеристики
         </button>
       </div>
 
-      <div
-        role="tabpanel"
-        id="panel-description"
-        aria-labelledby="tab-description"
-        class="prose prose-slate mt-6 max-w-none"
-      >
-        {(description ?? "").split("\n\n").map((paragraph) => <p>{paragraph}</p>)}
-      </div>
+      {hasDescription && (
+        <div
+          role="tabpanel"
+          id="panel-description"
+          aria-labelledby="tab-description"
+          class="prose prose-slate mt-6 max-w-none"
+        >
+          {paragraphs.map((paragraph) => (
+            <p>{paragraph}</p>
+          ))}
+        </div>
+      )}
 
       <div
         role="tabpanel"
         id="panel-specs"
         aria-labelledby="tab-specs"
-        hidden
+        hidden={hasDescription}
         class="mt-6"
       >
         <table class="w-full max-w-xl text-sm">
-          <caption class="sr-only">Характеристики {title}</caption>
+          <caption class="sr-only">Характеристики{title}</caption>
           <tbody>
-            {
-              specs.map((row) => (
-                <tr class="border-b border-slate-100">
-                  <th
-                    scope="row"
-                    class="py-2.5 pr-6 text-left font-medium text-slate-500"
-                  >
-                    {row.label}
-                  </th>
-                  <td class="py-2.5 text-slate-900">{row.value}</td>
-                </tr>
-              ))
-            }
+            {specs.map((row) => (
+              <tr class="border-b border-slate-100">
+                <th
+                  scope="row"
+                  class="py-2.5 pr-6 text-left font-medium text-slate-500"
+                >
+                  {row.label}
+                </th>
+                <td class="py-2.5 text-slate-900">{row.value}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -418,12 +513,8 @@ const waText = encodeURIComponent(
   </article>
 
   <!-- Sticky-бар с контактами (мобильные; данные из /src/data/contacts.ts) -->
-  <div
-    class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
-  >
-    <div
-      class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5"
-    >
+  <div class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
       <div class="min-w-0">
         <p class="truncate text-sm font-semibold text-slate-900">{title}</p>
         <p class="text-sm font-bold text-accent-dark">{formattedPrice}</p>
@@ -432,8 +523,9 @@ const waText = encodeURIComponent(
         <a
           href={CONTACTS.phoneHref}
           class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
-          >Позвонить</a
         >
+          Позвонить
+        </a>
         <a
           href={`${CONTACTS.whatsapp}?text=${waText}`}
           target="_blank"
@@ -449,7 +541,7 @@ const waText = encodeURIComponent(
   <!-- Lightbox -->
   <div
     id="lightbox"
-    class="fixed inset-0 z-[60] hidden bg-slate-950/95 backdrop-blur-sm"
+    class="fixed inset-0 z-[60] hidden touch-pan-y bg-slate-950/95 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
     aria-label="Просмотр фотографий"
@@ -461,66 +553,71 @@ const waText = encodeURIComponent(
       class="absolute right-4 top-4 z-10 rounded-full bg-white/10 p-2 text-white transition hover:bg-white/20"
     >
       <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
-        <path
-          d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-        ></path>
+        <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"></path>
       </svg>
     </button>
-    <button
-      type="button"
-      id="lightbox-prev"
-      aria-label="Предыдущее фото"
-      class="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
-    >
-      <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
-        <path
-          fill-rule="evenodd"
-          d="M12.78 5.22a.75.75 0 0 1 0 1.06L9.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06L6.22 10.53a.75.75 0 0 1 0-1.06l5.5-5.25a.75.75 0 0 1 1.06 0Z"
-          clip-rule="evenodd"></path>
-      </svg>
-    </button>
-    <button
-      type="button"
-      id="lightbox-next"
-      aria-label="Следующее фото"
-      class="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
-    >
-      <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
-        <path
-          fill-rule="evenodd"
-          d="M7.22 14.78a.75.75 0 0 1 0-1.06L10.94 10 7.22 6.28a.75.75 0 0 1 1.06-1.06l5.5 5.25a.75.75 0 0 1 0 1.06l-5.5 5.25a.75.75 0 0 1-1.06 0Z"
-          clip-rule="evenodd"></path>
-      </svg>
-    </button>
+    {images.length > 1 && (
+      <>
+        <button
+          type="button"
+          id="lightbox-prev"
+          aria-label="Предыдущее фото"
+          class="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+            <path
+              fill-rule="evenodd"
+              d="M12.78 5.22a.75.75 0 0 1 0 1.06L9.06 10l3.72 3.72a.75.75 0 1 1-1.06 1.06L6.22 10.53a.75.75 0 0 1 0-1.06l5.5-5.25a.75.75 0 0 1 1.06 0Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="lightbox-next"
+          aria-label="Следующее фото"
+          class="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-2.5 text-white transition hover:bg-white/20"
+        >
+          <svg viewBox="0 0 20 20" fill="currentColor" class="size-5">
+            <path
+              fill-rule="evenodd"
+              d="M7.22 14.78a.75.75 0 0 1 0-1.06L10.94 10 7.22 6.28a.75.75 0 0 1 1.06-1.06l5.5 5.25a.75.75 0 0 1 0 1.06l-5.5 5.25a.75.75 0 0 1-1.06 0Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+        </button>
+      </>
+    )}
 
     <div class="flex h-full items-center justify-center p-4 sm:p-10">
-      {
-        images.map((image, i) => {
-          const imgClass = `max-h-full max-w-full rounded-lg object-contain${i > 0 ? " hidden" : ""}`;
-          return (
-            <SmartImage
-              src={image}
-              alt={`${title} — фото ${i + 1} (увеличено)`}
-              widths={[1024, 1600]}
-              sizes="90vw"
-              class={imgClass}
-              data-lightbox={i}
-            />
-          );
-        })
-      }
+      {images.map((image, i) => {
+        const imgClass = `max-h-full max-w-full rounded-lg object-contain${i > 0 ? " hidden" : ""}`;
+        return (
+          <SmartImage
+            src={image}
+            alt={`${title} — фото ${i + 1} (увеличено)`}
+            widths={[1024, 1600]}
+            sizes="90vw"
+            class={imgClass}
+            data-lightbox={i}
+          />
+        );
+      })}
     </div>
 
-    <p
-      id="lightbox-counter"
-      class="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-sm text-white"
-    >
-    </p>
+    {images.length > 1 && (
+      <p
+        id="lightbox-counter"
+        class="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-sm text-white"
+      />
+    )}
   </div>
 
   <script>
-    // --- Галерея: превью → главное фото ---
-    const mainPhotos = Array.from(document.querySelectorAll("[data-photo]"));
+    // --- Галерея: превью, стрелки и свайп → главное фото ---
+    const mainPhotos = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-photo]"),
+    );
     const thumbs = Array.from(
       document.querySelectorAll<HTMLElement>("[data-thumb]"),
     );
@@ -535,46 +632,137 @@ const waText = encodeURIComponent(
       );
     }
 
+    function showPhoto(index: number) {
+      if (mainPhotos.length === 0) return;
+      current = (index + mainPhotos.length) % mainPhotos.length;
+      syncGallery();
+    }
+
     thumbs.forEach((thumb) =>
       thumb.addEventListener("click", () => {
-        current = Number(thumb.dataset.thumb);
-        syncGallery();
+        showPhoto(Number(thumb.dataset.thumb ?? 0));
       }),
     );
 
+    document
+      .getElementById("gallery-prev")
+      ?.addEventListener("click", () => showPhoto(current - 1));
+    document
+      .getElementById("gallery-next")
+      ?.addEventListener("click", () => showPhoto(current + 1));
+
+    function addSwipe(
+      el: HTMLElement | null,
+      onPrev: () => void,
+      onNext: () => void,
+      onSwiped?: () => void,
+    ) {
+      if (!el) return;
+      let startX = 0;
+      let startY = 0;
+
+      el.addEventListener(
+        "touchstart",
+        (event) => {
+          const touch = event.touches[0];
+          if (!touch) return;
+          startX = touch.clientX;
+          startY = touch.clientY;
+        },
+        { passive: true },
+      );
+
+      el.addEventListener(
+        "touchend",
+        (event) => {
+          const touch = event.changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - startX;
+          const dy = touch.clientY - startY;
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+            onSwiped?.();
+            if (dx < 0) onNext();
+            else onPrev();
+          }
+        },
+        { passive: true },
+      );
+    }
+
     // --- Lightbox ---
+    const galleryMain = document.getElementById("gallery-main");
     const lightbox = document.getElementById("lightbox");
+    const lightboxClose = document.getElementById("lightbox-close");
     const lightboxPhotos = Array.from(
       document.querySelectorAll<HTMLElement>("[data-lightbox]"),
     );
     const counter = document.getElementById("lightbox-counter");
+    let justSwiped = false;
 
-    if (lightbox && counter) {
+    if (mainPhotos.length > 1) {
+      addSwipe(
+        galleryMain,
+        () => showPhoto(current - 1),
+        () => showPhoto(current + 1),
+        () => {
+          justSwiped = true;
+          window.setTimeout(() => {
+            justSwiped = false;
+          }, 300);
+        },
+      );
+    }
+
+    if (lightbox && lightboxPhotos.length > 0) {
+      let lastFocused: HTMLElement | null = null;
+
       const showInLightbox = (index: number) => {
         current = (index + lightboxPhotos.length) % lightboxPhotos.length;
         lightboxPhotos.forEach((photo, i) =>
           photo.classList.toggle("hidden", i !== current),
         );
-        counter.textContent = `${current + 1} / ${lightboxPhotos.length}`;
+        if (counter) {
+          counter.textContent = `${current + 1} / ${lightboxPhotos.length}`;
+        }
       };
 
       const openLightbox = () => {
+        if (justSwiped) {
+          justSwiped = false;
+          return;
+        }
+        lastFocused =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
         showInLightbox(current);
         lightbox.classList.remove("hidden");
         document.body.style.overflow = "hidden";
+        lightboxClose?.focus();
       };
 
       const closeLightbox = () => {
         lightbox.classList.add("hidden");
         document.body.style.overflow = "";
+        syncGallery();
+        lastFocused?.focus();
       };
 
-      document
-        .getElementById("gallery-main")
-        ?.addEventListener("click", openLightbox);
-      document
-        .getElementById("lightbox-close")
-        ?.addEventListener("click", closeLightbox);
+      galleryMain?.addEventListener("click", openLightbox);
+      galleryMain?.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openLightbox();
+        } else if (mainPhotos.length > 1 && event.key === "ArrowLeft") {
+          event.preventDefault();
+          showPhoto(current - 1);
+        } else if (mainPhotos.length > 1 && event.key === "ArrowRight") {
+          event.preventDefault();
+          showPhoto(current + 1);
+        }
+      });
+
+      lightboxClose?.addEventListener("click", closeLightbox);
       document
         .getElementById("lightbox-prev")
         ?.addEventListener("click", () => showInLightbox(current - 1));
@@ -582,21 +770,32 @@ const waText = encodeURIComponent(
         .getElementById("lightbox-next")
         ?.addEventListener("click", () => showInLightbox(current + 1));
 
+      if (lightboxPhotos.length > 1) {
+        addSwipe(
+          lightbox,
+          () => showInLightbox(current - 1),
+          () => showInLightbox(current + 1),
+        );
+      }
+
       lightbox.addEventListener("click", (event) => {
         const target = event.target;
         if (
           target instanceof Element &&
           (target.closest("button") || target.closest("[data-lightbox]"))
-        )
+        ) {
           return;
+        }
         closeLightbox();
       });
 
       document.addEventListener("keydown", (event) => {
         if (lightbox.classList.contains("hidden")) return;
         if (event.key === "Escape") closeLightbox();
-        if (event.key === "ArrowLeft") showInLightbox(current - 1);
-        if (event.key === "ArrowRight") showInLightbox(current + 1);
+        if (lightboxPhotos.length > 1) {
+          if (event.key === "ArrowLeft") showInLightbox(current - 1);
+          if (event.key === "ArrowRight") showInLightbox(current + 1);
+        }
       });
     }
 
@@ -608,19 +807,35 @@ const waText = encodeURIComponent(
       document.querySelectorAll<HTMLElement>('[role="tabpanel"]'),
     );
 
-    tabs.forEach((tab) =>
-      tab.addEventListener("click", () => {
-        tabs.forEach((t) => {
-          const selected = t === tab;
-          t.setAttribute("aria-selected", String(selected));
-          t.tabIndex = selected ? 0 : -1;
-        });
-        const target = tab.getAttribute("aria-controls");
-        panels.forEach((panel) => {
-          panel.hidden = panel.id !== target;
-        });
-      }),
-    );
+    const activateTab = (tab: HTMLElement, moveFocus = false) => {
+      tabs.forEach((t) => {
+        const selected = t === tab;
+        t.setAttribute("aria-selected", String(selected));
+        t.tabIndex = selected ? 0 : -1;
+      });
+      const target = tab.getAttribute("aria-controls");
+      panels.forEach((panel) => {
+        panel.hidden = panel.id !== target;
+      });
+      if (moveFocus) tab.focus();
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateTab(tab));
+      tab.addEventListener("keydown", (event) => {
+        if (tabs.length < 2) return;
+        let nextIndex: number | null = null;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft")
+          nextIndex = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") nextIndex = 0;
+        else if (event.key === "End") nextIndex = tabs.length - 1;
+
+        if (nextIndex !== null) {
+          event.preventDefault();
+          activateTab(tabs[nextIndex], true);
+        }
+      });
+    });
   </script>
 </BaseLayout>
-
