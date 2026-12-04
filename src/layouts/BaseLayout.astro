@@ -171,12 +171,13 @@ const ogImageType = ogImagePath
             </a>
           </slot>
         </div>
-        <div class="flex items-center gap-4">
-          <!-- Кнопка скачать каталог -->
+        <div class="flex items-center gap-2 sm:gap-4">
+          <!-- Кнопка скачать каталог PDF -->
           <a
             href="/catalog.pdf"
             download
-            class="flex shrink-0 items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-white transition hover:border-accent hover:text-accent"
+            aria-label="Скачать каталог PDF"
+            class="flex shrink-0 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 text-sm font-medium text-white transition hover:border-accent hover:text-accent md:px-4"
           >
             <svg
               viewBox="0 0 20 20"
@@ -187,7 +188,27 @@ const ogImageType = ogImagePath
               <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"></path>
               <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"></path>
             </svg>
-            <span class="hidden md:inline">Каталог PDF</span>
+            <span class="text-xs md:hidden">PDF</span>
+            <span class="hidden md:inline">PDF</span>
+          </a>
+          <!-- Кнопка скачать каталог Excel -->
+          <a
+            href="/catalog.xlsx"
+            download
+            aria-label="Скачать каталог Excel"
+            class="flex shrink-0 items-center gap-2 rounded-full border border-slate-700 px-3 py-2 text-sm font-medium text-white transition hover:border-accent hover:text-accent md:px-4"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              class="size-4 shrink-0"
+              aria-hidden="true"
+            >
+              <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z"></path>
+              <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"></path>
+            </svg>
+            <span class="text-xs md:hidden">Excel</span>
+            <span class="hidden md:inline">Excel</span>
           </a>
           <!-- Телефон: на мобильных — круглая кнопка с иконкой (номер не влезает), на десктопе — иконка + номер -->
           <a

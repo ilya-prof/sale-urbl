@@ -22,8 +22,9 @@ src/assets/images/
 
 # Данные
 data.json
-src/data/data.json
 public/catalog.pdf
 astro-context.xml
 repomix.config.json
-src/data/data.json
+repomix.config copy.json
+
+public/catalog.xlsx
